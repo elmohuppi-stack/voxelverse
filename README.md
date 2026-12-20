@@ -15,6 +15,12 @@ Voxelverse ist ein prozedural generiertes 3D-Weltraum-Sandbox-Spiel für den Bro
 - **Prozedurale, Seed-basierte Welten:** Jeder Himmelskörper erhält einen eindeutigen Seed und eine eigene Konfiguration.
 - **Eigenständige, stilisierte Grafik:** klare Blockstrukturen, glaubwürdige Planeten, kein Fotorealismus.
 
+## Die Geschichte
+
+**Prämisse:** Du erwachst im Orbit eines unbekannten Planeten an Bord eines beschädigten Schiffs der verschollenen Expedition. Du musst landen, überleben, dein Schiff reparieren – und die Spur der Expedition aufnehmen, Planet für Planet.
+
+Die Story liefert das „Warum“ fürs Sandboxen, kein Skript: Sie wird über Wracks, verlassene Stationen, Logs, den Scanner und Blaupausen erzählt – auf jedem Seed. Ursprüngliche Ideen: [docs/story-ideas.md](docs/story-ideas.md) · Bewertung und gewählte Prämisse: [docs/story-review.md](docs/story-review.md).
+
 ## Die Gameplay-Schleife
 
 1. Einen Planeten oder Mond erkunden.
@@ -68,6 +74,8 @@ Der erste spielbare Prototyp (MVP) beginnt im Orbit eines prozedural generierten
 | Dokument | Inhalt |
 | --- | --- |
 | [docs/konzept.md](docs/konzept.md) | Vision, Game Design, Architektur, Entwicklungsplan, MVP |
+| [docs/story-ideas.md](docs/story-ideas.md) | Die drei ursprünglichen Story-Ideen |
+| [docs/story-review.md](docs/story-review.md) | Story-Review: Bewertung der Ideen, gewählte Prämisse, 3-Akt-Struktur, MVP-Umfang |
 | [docs/review.md](docs/review.md) | Review des Konzepts: Stärken, Risiken, Empfehlungen |
 
 **Status:** Konzeptphase – als Nächstes wird die technische Machbarkeit der Kernmechanik (Voxel auf der Kugel mit LOD und nahtlosem Übergang) überprüft.

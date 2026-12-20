@@ -3,7 +3,8 @@
 **Gegenstand:** [konzept.md](./konzept.md) (Konzept-Commit `3f86231`)  
 **Grundlage:** Vollständige Prüfung des Konzepts sowie stichprobenartige Analyse der beiden Ausgangsprojekte  
 (`games.elmarhepp.de/games/voxel/` = Elmocraft, `games.elmarhepp.de/games/elmos-sky/` = Frontier)  
-**Art des Dokuments:** Bewertung, Risikoanalyse und Empfehlungen
+**Art des Dokuments:** Bewertung, Risikoanalyse und Empfehlungen  
+**Verwandte Dokumente:** [story-ideas.md](./story-ideas.md) (Original-Story-Ideen), [story-review.md](./story-review.md) (Story-Review und gewählte Prämisse)
 
 ---
 
@@ -95,7 +96,7 @@ IndexedDB ist richtig, aber es fehlen:
 - **Fehlende Kapitel:** UI/HUD/Inventar/Crafting-Oberfläche, **Audio** (komplett abwesend – bei einem Weltraumspiel mit großem Atmosphärenanteil), Steuerung/Keybinds, Onboarding/„erste 15 Minuten“, Einstellungen/Qualitätsstufen/Barrierefreiheit, Lokalisierung (DE/EN von Anfang an kostet fast nichts), Tests/CI, Lizenzen/Assets.
 - **Anti-Softlock fehlt:** Was passiert bei leerem Treibstoff? Spieler im Block festgefahren? Schiff zerstört? Lösungen: Notfall-Treibstoff aus Eis/Wasser, „Bergung zur Basis“, Unstuck-Befehl, Schiff nie endgültig zerstörbar.
 - **Fortschritt ist nur als Beispiel ausformuliert** (§3). Eine kleine Upgrade-Tabelle (Werkzeugstufe ↔ Erz, Antriebsstufe ↔ erreichbarer Planet) und **Blaupausen über Fundorte/Scanner** (Subnautica-Muster) verbinden Erkundung mit einem konkreten „Dafür“.
-- **Gefahr/Spannung:** Es gibt weder Gegner noch Gefahren noch Story. Das ist für den MVP in Ordnung, aber die Frage „Warum erkunden?“ muss über Fundorte, Blaupausen und seltene Biome beantwortet werden.
+- **Gefahr/Spannung:** Es gibt weder Gegner noch Gefahren noch Story. Das ist für den MVP in Ordnung, aber die Frage „Warum erkunden?“ muss über Fundorte, Blaupausen und seltene Biome beantwortet werden. Der gewählte Erzählrahmen (verschollene Expedition, siehe [story-review.md](./story-review.md)) beantwortet das über Fundorte, Logs und Blaupausen.
 - **„KI-gestützte Entwicklung“** (Prinzip 8) ist gut, aber es fehlt: „Risiko zuerst“ (riskanteste Technik vor Content beweisen) und „KI trifft keine Architekturentscheidungen ohne ADR“.
 
 ---

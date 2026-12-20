@@ -7,7 +7,9 @@
 **Plattform:** Browser (Desktop zuerst)  
 **Technologie:** Three.js, JavaScript/TypeScript, Vite  
 **Spielmodus:** Singleplayer, optionale spätere Multiplayer-Erweiterung  
-**Grafikstil:** Stylisierte 3D-Voxel-Welt, Minecraft-inspiriert, mit eigenständiger visueller Gestaltung
+**Grafikstil:** Stylisierte 3D-Voxel-Welt, Minecraft-inspiriert, mit eigenständiger visueller Gestaltung  
+**Erzählrahmen:** Verschollene Expedition (siehe [story-ideas.md](./story-ideas.md) und [story-review.md](./story-review.md))  
+**Review des Konzepts:** [review.md](./review.md)
 
 ---
 
@@ -157,6 +159,8 @@ Mögliche Entdeckungen:
 Ein Scanner kann die Umgebung analysieren und interessante Fundstellen markieren.
 
 Der Fortschritt entsteht durch die Kombination von Erkundung, Ressourcen, Crafting und technischen Verbesserungen.
+
+Der Erzählrahmen – die Spur einer verschollenen Expedition – ist in [story-review.md](./story-review.md) beschrieben; die ursprünglichen Ideen stehen in [story-ideas.md](./story-ideas.md).
 
 # 3. Die zentrale Gameplay-Schleife
 
