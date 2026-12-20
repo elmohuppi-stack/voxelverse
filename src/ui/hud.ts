@@ -40,8 +40,14 @@ export class Hud {
   private acc = 0;
   private frames = 0;
   private fps = 0;
+  private visible = true;
 
   constructor(private readonly el: HTMLElement) {}
+
+  toggle(): void {
+    this.visible = !this.visible;
+    this.el.classList.toggle('hidden', !this.visible);
+  }
 
   update(
     dt: number,
@@ -63,6 +69,7 @@ export class Hud {
     },
     frame: HudFrameInfo,
   ): void {
+    if (!this.visible) return;
     this.acc += dt;
     this.frames++;
     if (this.acc < 0.25) return;

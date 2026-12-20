@@ -184,6 +184,11 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (e.code === 'F3') {
+    hud.toggle();
+    e.preventDefault();
+    return;
+  }
   if (menu.isOpen) return;
   if (e.code === 'KeyF' && mode === 'walk') {
     flight.takeoff(walker.position, walker.yaw, walker.pitch);

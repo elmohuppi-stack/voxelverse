@@ -15,21 +15,43 @@ export interface MenuInfo {
   near: number;
 }
 
+type TabId = 'menu' | 'controls' | 'params';
+
+const TABS: [TabId, string][] = [
+  ['menu', 'Menü'],
+  ['controls', 'Steuerung'],
+  ['params', 'URL-Parameter'],
+];
+
 /**
- * ESC-Menü: wichtigste Infos + Steuerung + Link zur Games-Übersicht.
+ * ESC-Menü: Tabs für Status, Steuerung und URL-Parameter.
  * Die Simulation pausiert, solange das Menü offen ist (main.ts).
  */
 export class Menu {
   private open = false;
+  private tab: TabId = 'menu';
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).id === 'menu-resume') this.hide();
+      const target = e.target as HTMLElement;
+      if (target.id === 'menu-resume') this.hide();
+      const tab = target.closest<HTMLElement>('.menu-tab');
+      if (tab?.dataset.tab) this.selectTab(tab.dataset.tab as TabId);
     });
   }
 
   get isOpen(): boolean {
     return this.open;
+  }
+
+  private selectTab(tab: TabId): void {
+    this.tab = tab;
+    for (const btn of this.el.querySelectorAll<HTMLElement>('.menu-tab')) {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    }
+    for (const pane of this.el.querySelectorAll<HTMLElement>('.menu-pane')) {
+      pane.classList.toggle('active', pane.dataset.pane === tab);
+    }
   }
 
   show(info: MenuInfo): void {
@@ -39,35 +61,67 @@ export class Menu {
       info.mode === 'walk' ? 'Laufen' : info.approach ? 'Flug · Autolandung' : 'Flug';
     this.el.innerHTML = `
       <div class="menu-panel">
-        <h1>VOXELVERSE</h1>
-        <p class="menu-sub">Phase 0 · Spike S4 – Floating Origin</p>
-        <div class="menu-grid">
-          <span>Modus</span><span>${modeLabel}</span>
-          <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
-          <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
-          <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
-          <span>Höhe über Grund</span><span>${info.altitude.toFixed(2)} m</span>
-          <span>Chunks</span><span>${info.chunks}/${info.wanted} · Edits ${info.edits}</span>
-          <span>Origin-Distanz</span><span>${info.originDist.toFixed(0)} m · Rebases ${info.rebases}</span>
-          <span>Near-Plane</span><span>${info.near.toFixed(2)} m</span>
-        </div>
-        <h2>Steuerung</h2>
-        <div class="menu-cols">
+        <div class="menu-head">
           <div>
+            <h1>VOXELVERSE</h1>
+            <p class="menu-sub">Phase 0 · Spike S4 – Floating Origin</p>
+          </div>
+          <button id="menu-resume" type="button">Schließen (Esc)</button>
+        </div>
+        <div class="menu-tabs">
+          ${TABS.map(
+            ([id, label]) =>
+              `<button class="menu-tab${id === this.tab ? ' active' : ''}" data-tab="${id}" type="button">${label}</button>`,
+          ).join('')}
+        </div>
+        <div class="menu-body">
+          <section class="menu-pane${this.tab === 'menu' ? ' active' : ''}" data-pane="menu">
+            <p class="menu-note">Die Simulation pausiert, solange das Menü offen ist.</p>
+            <div class="menu-grid">
+              <span>Modus</span><span>${modeLabel}</span>
+              <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
+              <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
+              <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
+              <span>Höhe über Grund</span><span>${info.altitude.toFixed(2)} m</span>
+              <span>Chunks</span><span>${info.chunks}/${info.wanted} · Edits ${info.edits}</span>
+              <span>Origin-Distanz</span><span>${info.originDist.toFixed(0)} m · Rebases ${info.rebases}</span>
+              <span>Near-Plane</span><span>${info.near.toFixed(2)} m</span>
+            </div>
+            <div class="menu-buttons">
+              <a class="menu-link" href="https://games.elmarhepp.de/">Zur Games-Übersicht ↗</a>
+            </div>
+          </section>
+          <section class="menu-pane${this.tab === 'controls' ? ' active' : ''}" data-pane="controls">
             <h3>Laufen</h3>
-            <p>WASD bewegen · Space springen · Shift sprinten<br>
-            LMB abbauen · RMB setzen · <b>F Flug starten</b></p>
-          </div>
-          <div>
+            <ul>
+              <li>WASD bewegen · Space springen · Shift sprinten</li>
+              <li>LMB abbauen · RMB setzen</li>
+              <li>F Flug starten (nur am Boden)</li>
+            </ul>
             <h3>Flug</h3>
-            <p>W/S Schub in Blickrichtung · A/D seitlich<br>
-            Space hoch · Shift runter · <b>L Autolandung zum Pad</b></p>
-          </div>
-        </div>
-        <p class="menu-params">URL-Parameter: ?orbit=1 (Start im Orbit, 30 km) · ?seed=… · ?radius=… · ?edge=1 · ?rebase=…</p>
-        <div class="menu-buttons">
-          <button id="menu-resume" type="button">Weiter (Esc)</button>
-          <a class="menu-link" href="../">Zur Games-Übersicht ↗</a>
+            <ul>
+              <li>W/S Schub in Blickrichtung · A/D seitlich</li>
+              <li>Space hoch · Shift runter</li>
+              <li>L Autolandung zum Landepad</li>
+            </ul>
+            <h3>Allgemein</h3>
+            <ul>
+              <li>Klick ins Spiel: Maus fangen (Pointer-Lock)</li>
+              <li>F3 Debug-HUD oben links ein/aus</li>
+              <li>Esc Menü öffnen/schließen (Pause)</li>
+            </ul>
+          </section>
+          <section class="menu-pane${this.tab === 'params' ? ' active' : ''}" data-pane="params">
+            <h3>Start-Parameter</h3>
+            <ul>
+              <li><code>?seed=…</code> Welt-Seed (Standard 1337)</li>
+              <li><code>?radius=…</code> Planetenradius in m (200–5000, Standard 1000)</li>
+              <li><code>?orbit=1</code> Start im Orbit (30 km) · <code>?orbit=5000</code> eigene Höhe in m</li>
+              <li><code>?edge=1</code> Spawn 15 m vor einer Würfelkante (Naht-Check)</li>
+              <li><code>?rebase=…</code> Rebase-Schwelle in m (Standard 10 km)</li>
+            </ul>
+            <p class="menu-note">Parameter wirken nur beim Laden der Seite.</p>
+          </section>
         </div>
       </div>`;
     this.el.classList.remove('hidden');
