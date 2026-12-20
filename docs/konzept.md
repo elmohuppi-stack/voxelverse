@@ -2,7 +2,7 @@
 
 **Genre:** 3D Space Sandbox / Exploration / Building · **Plattform:** Browser (Desktop zuerst)
 **Technik:** Three.js, TypeScript (strict), Vite · **Modus:** Singleplayer, Multiplayer später optional
-**Verwandte Dokumente:** [Entscheidungen & Risiken](./review.md) · [Story](./story-review.md) · [Koordinaten-Spec](./spec/coordinates.md)
+**Verwandte Dokumente:** [Entwicklungsplan (Checkliste)](./entwicklungsplan.md) · [Entscheidungen & Risiken](./review.md) · [Story](./story-review.md) · [Koordinaten-Spec](./spec/coordinates.md)
 
 ---
 
@@ -135,58 +135,21 @@ Blaupausen aus Fundstücken/Stationen schalten Stufen frei; der Scanner findet d
 
 ## 8. Entwicklungsplan – Risiko zuerst
 
-Die riskanteste Technik wird **vor** Content bewiesen. Jede Phase endet in einem spielbaren, überprüfbaren Ergebnis. Architekturentscheidungen werden als kurze ADRs in [review.md](./review.md) festgehalten; die KI implementiert, entscheidet aber nicht eigenmächtig über Architektur.
+Die riskanteste Technik wird **vor** Content bewiesen. Jede Phase endet in einem spielbaren, überprüfbaren Ergebnis; Architekturentscheidungen werden als kurze ADRs in [review.md](./review.md) festgehalten.
 
-### Phase 0 – Fundament + Risiko-Spikes (POCs)
+**Der vollständige Plan mit abhakbaren Aufgaben und DoD-Checklisten steht in [entwicklungsplan.md](./entwicklungsplan.md).** Kurzübersicht:
 
-**Ziel:** Machbarkeit der Kernmechanik beweisen, bevor Features entstehen.
-
-Setup: gemeinsames Vite-Projekt (TypeScript strict), Vitest, Debug-HUD; Elmocraft/Frontier auf Wiederverwendbares prüfen (siehe [review.md](./review.md)). Koordinaten-Spec ([spec/coordinates.md](./spec/coordinates.md)) als Arbeitsgrundlage.
-
-Vier Spikes, je 2–5 Tage, mit Abbruchkriterien:
-
-| Spike | Beweis | Bestanden, wenn | Fallback bei Scheitern |
-| --- | --- | --- | --- |
-| **S1 – Koordinaten & Kamera** | Kugel (1 km, Heightfield, **ohne Voxel**) + Läufer mit radialer Gravitation | stabile Bewegung/Kamera, 60 fps, kein Jitter | Koordinatenmodell überarbeiten, bevor irgendetwas anderes gebaut wird |
-| **S2 – Cube-Sphere-Voxel** | Voxel-Chunks auf der Kugel, editierbar | 0 Cracks an allen 12 Kanten + 8 Ecken, Edit bleibt erhalten | Chunkgröße/Radius reduzieren, LOD-Stufen vereinfachen |
-| **S3 – Streaming** | Worker-Durchsatz + Chunk-Streaming | 32³-Chunk ≤ 10 ms, 200 m Sichtradius ohne Ruckler | 16³-Chunks, Sichtradius 128 m |
-| **S4 – Floating Origin** | Orbit (30 km) → Landung | kein sichtbares Jittern, Landepunkt reproduzierbar | häufigeres Origin-Rebasing, kamera-relative Matrizen prüfen |
+| Phase | Ergebnis |
+| --- | --- |
+| 0 | Fundament (Vite/TS strict, Vitest, Debug-HUD) + Risiko-Spikes **S1–S4** (Koordinaten/Kugel → Cube-Sphere-Voxel → Streaming → Floating Origin), je 2–5 Tage mit Abbruchkriterien |
+| 1 | Begehbarer, veränderbarer Voxel-Planet: Mining, Building, Speichern |
+| 2 | Nahtloser Übergang Orbit ↔ Oberfläche (wichtigster technischer Meilenstein) |
+| 3 | Spielbares MVP inkl. Story-Minimum, Onboarding, Anti-Softlock |
+| 4 | Sonnensystem: 3 Planeten + 1 Mond, Reisen, Treibstoff, Fortschritt |
+| 5 | Raumschiffbau (Voxel-Grid, Komponenten, Expeditionsmodule) |
+| 6 | Offen: Automatisierung, Stationen, Story-Endgame, optionale Erweiterungen |
 
 **Gate:** Phase 1 beginnt erst, wenn S1–S4 bestanden sind oder ein dokumentierter Fallback beschlossen wurde. Scheitert S2 grundlegend, wird das Darstellungsmodell geändert – nicht das ganze Projekt.
-
-### Phase 1 – Begehbarer, veränderbarer Voxel-Planet
-
-Cube-Sphere + Quadtree + Terrain aus S2 ausbauen; radiale Gravitation, Spielerbewegung; **Mining und Building**; Edit-Overlay + lokale Speicherung (Delta, `worldgenVersion`).
-
-**DoD:** 200 m @ 1 m Voxel mit 60 fps @ 1080p; 0 Cracks an allen Kanten; Block-Edits überleben Reload; Vitest-Tests für Adjazenz/Meshing grün.
-
-### Phase 2 – Nahtloser Weltraum-Übergang
-
-Smooth-/Heightfield-Darstellung aus derselben Sampling-Funktion; dynamischer LOD-Wechsel; vorgefertigtes Schiff, Arcade-Flug, Landung/Start; Atmosphäreneffekte; Streaming während des Anflugs (Generation-Horizont, Notbremse); Floating Origin aus S4 integrieren.
-
-**DoD:** Orbit → Landung → Aussteigen → Start → Orbit ohne Szenenwechsel/Ladebildschirm, ohne Ruckler; veränderte Welt bleibt erhalten. **Wichtigster technischer Meilenstein.**
-
-### Phase 3 – Spielbares MVP
-
-Inventar/Hotbar, Werkzeuge, einfache Rezepte, Werkbank; kleine Basis; Ressourcenverteilung; Scanner mit technischem Signal; **Story-Minimum: 1 Wrack-POI, 3 Logs, 1 Blaupause**; Onboarding-Skript; Anti-Softlock; Speichern/Laden inkl. Export; Audio-Minimal-Set; Settings.
-
-**DoD:** Der Ablauf aus §10 funktioniert vollständig und reproduzierbar; ein neuer Spieler versteht die ersten 15 Minuten ohne Erklärung.
-
-### Phase 4 – Sonnensystem und Reisen
-
-3 Planeten + 1 Mond mit unterschiedlichen Biomen/Ressourcen; Navigation/Zielauswahl, interplanetarer Flug, Treibstoffsystem; Fortschrittstabelle (§7) ausbalancieren; weitere POI-Archetypen und Logs (Story-Akt 2).
-
-**DoD:** Reise zu jedem Himmelskörper in 30–90 s möglich; jede Reise liefert neuen Rohstoff, neue Blaupause oder neues Log; kein Softlock bei leerem Treibstoff.
-
-### Phase 5 – Raumschiffbau
-
-Bewegliches Voxel-Grid (getrennt vom Planeten-Grid), Schiffskomponenten (Cockpit, Reaktor, Triebwerke, Tanks, Fracht), Energie/Masse/Schwerpunkt, Schiff speichern/laden; geborgene Expeditionsmodule erweitern das Schiff.
-
-**DoD:** Selbst gebautes Schiff fliegt, landet und wird korrekt gespeichert; Komponentenwerte beeinflussen Flugverhalten spürbar.
-
-### Phase 6 – Offen: Tiefe und Erweiterungen
-
-Automatisierung/Produktionsketten, Raumstationen, Asteroiden, Höhlen/Ozeane, weitere Sonnensysteme, Lebensformen, das Maschinen-Netzwerk als Story-Endgame (Akt 3), optionale Gefahren, optionale Multiplayer-Funktion. Bewusst offen; nichts davon ist Voraussetzung für das Grundspiel.
 
 ## 9. MVP – der erste spielbare Prototyp
 

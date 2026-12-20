@@ -23,7 +23,8 @@ Start im Orbit eines prozeduralen Planeten (1 km Radius) → Landung ohne Ladebi
 
 | Dokument | Inhalt |
 | --- | --- |
-| [docs/konzept.md](docs/konzept.md) | Vision, Design, Architektur, Performance-Budget, Phasenplan, MVP, Erfolgsdefinition |
+| [docs/konzept.md](docs/konzept.md) | Vision, Design, Architektur, Performance-Budget, MVP, Erfolgsdefinition |
+| [docs/entwicklungsplan.md](docs/entwicklungsplan.md) | Phasen 0–6 als abhakbare Checkliste (Aufgaben + DoD + Gates) |
 | [docs/review.md](docs/review.md) | Entscheidungslog (ADR-light), Risikoregister, Wiederverwendungs-Check |
 | [docs/spec/coordinates.md](docs/spec/coordinates.md) | Koordinaten-/Welt-Spezifikation (Entwurf, wird in den Spikes validiert) |
 | [docs/story-review.md](docs/story-review.md) | Gewählte Story-Prämisse, 3-Akt-Struktur, MVP-Umfang |
