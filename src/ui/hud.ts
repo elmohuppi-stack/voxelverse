@@ -24,7 +24,17 @@ export class Hud {
     radius: number,
     input: WalkerInput,
     locked: boolean,
-    stats: { chunks: number; edits: number },
+    stats: {
+      chunks: number;
+      wanted: number;
+      edits: number;
+      queued: number;
+      inFlight: number;
+      genAvgMs: number;
+      genMaxMs: number;
+      builtPerSec: number;
+      viewRadius: number;
+    },
   ): void {
     this.acc += dt;
     this.frames++;
@@ -44,7 +54,9 @@ export class Hud {
       `Seed ${seed}  ·  Radius ${radius} m`,
       `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${walker.yaw.toFixed(2)}  pitch ${walker.pitch.toFixed(2)}`,
       `Tasten  ${keys}`,
-      `Chunks ${stats.chunks}  ·  Edits ${stats.edits}`,
+      `Chunks ${stats.chunks}/${stats.wanted}  ·  Edits ${stats.edits}  ·  Voxel-Radius ${stats.viewRadius} m`,
+      `Worker  Queue ${stats.queued}  ·  inFlight ${stats.inFlight}  ·  ${stats.builtPerSec} Chunks/s`,
+      `Gen ⌀ ${stats.genAvgMs.toFixed(1)} ms  ·  max ${stats.genMaxMs.toFixed(1)} ms  (Budget 10 ms/32³)`,
     ].join('\n');
   }
 }

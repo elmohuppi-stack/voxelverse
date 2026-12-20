@@ -20,21 +20,52 @@ function heightColor(h: number, out: THREE.Color): void {
   else out.copy(COLOR_HIGH).lerp(COLOR_SNOW, Math.min(1, (h - 45) / 10));
 }
 
+export interface PlanetHandle {
+  group: THREE.Group;
+  /** Blendet das grobe Heightfield im Nahbereich aus, damit Voxel-Edits (Minen-Löcher) nicht die glatte Kugel freilegen. */
+  updateMask(center: { x: number; y: number; z: number }, radius: number): void;
+}
+
 /**
  * S1: Heightfield-Kugel aus 6 Cube-Sphere-Faces, verschoben durch dieselbe
  * Terrain-Funktion, die später die Voxel-Chunks speist (E3). Keine Voxel.
+ * Im Voxel-Nahbereich wird die Kugel per Fragment-Discard maskiert (S3-Nachzug),
+ * sonst scheinen Minen-Löcher auf das glatte Heightfield durch.
  */
 export function buildPlanet(
   terrain: Terrain,
   planetRadius: number,
   segments: number,
-): THREE.Group {
+): PlanetHandle {
   const group = new THREE.Group();
+  const maskUniforms = {
+    uMaskCenter: { value: new THREE.Vector3() },
+    uMaskRadius: { value: 0 },
+  };
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 1,
     metalness: 0,
   });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uMaskCenter = maskUniforms.uMaskCenter;
+    shader.uniforms.uMaskRadius = maskUniforms.uMaskRadius;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenter;\nuniform float uMaskRadius;',
+      )
+      .replace(
+        'void main() {',
+        'void main() {\n\tif (distance(vWorldPos, uMaskCenter) < uMaskRadius) discard;',
+      );
+  };
   const color = new THREE.Color();
 
   for (const faceId of Object.keys(FACES).map(Number) as FaceId[]) {
@@ -80,5 +111,11 @@ export function buildPlanet(
     group.add(new THREE.Mesh(geometry, material));
   }
 
-  return group;
+  return {
+    group,
+    updateMask(center, radius) {
+      maskUniforms.uMaskCenter.value.set(center.x, center.y, center.z);
+      maskUniforms.uMaskRadius.value = radius;
+    },
+  };
 }

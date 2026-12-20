@@ -1,0 +1,25 @@
+import type { ChunkCoord } from './world';
+import type { ChunkMeshData } from './meshData';
+
+/** Nachrichten Hauptthread → Worker (E11: Transferable ArrayBuffers). */
+export interface ChunkRequest {
+  type: 'build';
+  id: number;
+  seed: number;
+  radius: number;
+  coord: ChunkCoord;
+  edits: [string, number][];
+}
+
+/** Nachrichten Worker → Hauptthread; Buffer werden als Transferables übergeben. */
+export type ChunkResponse = {
+  type: 'built';
+  id: number;
+  coord: ChunkCoord;
+  mesh: ChunkMeshData | null;
+  genMs: number;
+};
+
+export function transferablesOf(mesh: ChunkMeshData | null): Transferable[] {
+  return mesh ? [mesh.positions.buffer, mesh.colors.buffer, mesh.uvs.buffer] : [];
+}

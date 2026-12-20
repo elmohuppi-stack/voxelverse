@@ -10,7 +10,8 @@ import {
   type Vec3,
 } from '../core/coordinates';
 
-export const CHUNK = 16;
+// 32³-Chunks: Entscheidung in S3 (Spec §1, Fallback 16³ nur bei > 10 ms/Chunk).
+export const CHUNK = 32;
 export const DEPTH = 16;
 
 export interface FaceGrid {

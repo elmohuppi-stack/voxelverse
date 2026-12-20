@@ -25,8 +25,10 @@
 | E14 | Wasser | Später: Sphäre bei R₀ + Unterwasser-Nebel | Billig, aber geplant statt ungeplant | 2026-12-20 |
 | E15 | MVP-Umfang | Phasen 1–3 + Landung/Start; Story-Minimum (1 Wrack, 3 Logs, 1 Blaupause) | Alter 15-Punkte-MVP war Phase 1–4 in Miniatur; Story-MVP jetzt deckungsgleich mit konzept.md §9 | 2026-12-20 |
 | E16 | Story-Prämisse | Idee 1 „Erben der Expedition“, angereichert mit Story 2/3; Kryoschlaf erklärt die Jahrhunderte | Siehe [story-review.md](./story-review.md) | 2026-12-20 |
+| E17 | Chunkgröße | **32³** (Fallback 16³ verworfen) | S3 headless gemessen: ⌀ ~4 ms, max ~6 ms (JIT-warm) ≤ 10-ms-Budget; dichtes (CHUNK+2)³-Volume + vorberechnete Warp-Richtungen statt String-Keys pro Zelle | 2026-12-20 |
+| E18 | Worker-Transfer konkret | Transferable ArrayBuffers, Worker-Pool (≤ 3), Edit-Snapshot pro Request | Kein COOP/COEP nötig; stateless Requests vermeiden veralteten Worker-Zustand; Versions-Guard im Manager verwirft alte Ergebnisse | 2026-12-20 |
 
-**Noch offen (bewusst):** AO ja/nein (in S2 messen) · Chunkgröße 32³ vs. 16³ (S3) · konkrete Chunk-Key-/Adjazenz-Implementierung (S2, Spec-Entwurf vorhanden) · Hosting COOP/COEP (vor Phase 0 prüfen) · Reisezeiten-Gefühl (Phase 4).
+**Noch offen (bewusst):** AO ja/nein (in S2 messen) · konkrete Chunk-Key-/Adjazenz-Implementierung (S2, Spec-Entwurf vorhanden) · Hosting COOP/COEP (nur noch relevant, falls später SharedArrayBuffer gewünscht; Transferable läuft ohne) · Reisezeiten-Gefühl (Phase 4).
 
 ## 2. Risikoregister
 

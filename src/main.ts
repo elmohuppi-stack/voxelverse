@@ -4,7 +4,9 @@ import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
 import { VoxelWorld, STONE, AIR } from './voxel/world';
-import { ChunkManager } from './voxel/manager';
+import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
+import { createBackend } from './voxel/chunkBackend';
+import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
 import { Hud } from './ui/hud';
@@ -28,7 +30,8 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fb8de);
-scene.fog = new THREE.Fog(0x8fb8de, 120, 420);
+// Fog-Ende knapp hinter dem Sichtradius (S3: 200 m), damit die Streaming-Grenze unsichtbar ist.
+scene.fog = new THREE.Fog(0x8fb8de, 120, 205);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 50000);
 
@@ -42,10 +45,17 @@ const edgeDir = faceUVToDir(2, 0.985, 0);
 const spawnDir = params.has('edge')
   ? new THREE.Vector3(edgeDir.x, edgeDir.y, edgeDir.z)
   : new THREE.Vector3(0.2, 1, 0.1);
-scene.add(buildPlanet(terrain, radius, segments));
+const planet = buildPlanet(terrain, radius, segments);
+scene.add(planet.group);
 scene.add(buildLandmarks(terrain, radius, spawnDir, seed));
 
-const manager = new ChunkManager(world, world.grid, scene);
+const blockMaterial = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 1,
+  metalness: 0,
+  map: createBlockAtlas(),
+});
+const manager = new ChunkManager(world, world.grid, scene, createBackend(seed, radius), blockMaterial);
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir);
 const hud = new Hud(document.getElementById('hud')!);
 const hint = document.getElementById('hint')!;
@@ -148,9 +158,19 @@ renderer.setAnimationLoop(() => {
   for (let i = 0; i < steps; i++) walker.update(sub, input);
   walker.applyToCamera(camera);
   manager.update(scale(walker.position, 1));
+  // Heightfield im Voxel-Nahbereich ausblenden (Masking), Radius < Voxel-Abdeckung.
+  planet.updateMask(walker.position, VIEW_RADIUS_M);
+  const ms = manager.stats();
   hud.update(dt, walker, seed, radius, input, document.pointerLockElement === renderer.domElement, {
-    chunks: manager.loadedCount,
+    chunks: ms.loaded,
+    wanted: ms.wanted,
     edits: world.edits.size,
+    queued: ms.queued,
+    inFlight: ms.inFlight,
+    genAvgMs: ms.genAvgMs,
+    genMaxMs: ms.genMaxMs,
+    builtPerSec: ms.builtPerSec,
+    viewRadius: VIEW_RADIUS_M,
   });
   renderer.render(scene, camera);
 });

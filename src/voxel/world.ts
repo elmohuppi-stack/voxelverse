@@ -60,10 +60,31 @@ export class VoxelWorld {
   }
 
   normalizeCell(face: FaceId, i: number, j: number): { face: FaceId; i: number; j: number } {
-    if (i >= 0 && i < this.grid.size && j >= 0 && j < this.grid.size) return { face, i, j };
-    const di = i < 0 ? -1 : i >= this.grid.size ? 1 : 0;
-    const dj = j < 0 ? -1 : j >= this.grid.size ? 1 : 0;
-    return neighborCell(this.grid, this.maps, face, i - di, j - dj, di, dj);
+    const size = this.grid.size;
+    if (i >= 0 && i < size && j >= 0 && j < size) return { face, i, j };
+    // Ecken (beide Achsen drüber): zwei Kantenschritte nacheinander, denn die
+    // Edge-Maps sind nur für Einzelachsen definiert. Nach dem ersten Schritt
+    // kann der Überhang auf der anderen Achse liegen (Achsentausch).
+    let f = face;
+    let ni = i;
+    let nj = j;
+    for (let step = 0; step < 2; step++) {
+      if (ni >= 0 && ni < size && nj >= 0 && nj < size) break;
+      if (ni < 0 || ni >= size) {
+        const di = ni < 0 ? -1 : 1;
+        const r = neighborCell(this.grid, this.maps, f, ni - di, nj, di, 0);
+        f = r.face;
+        ni = r.i;
+        nj = r.j;
+      } else {
+        const dj = nj < 0 ? -1 : 1;
+        const r = neighborCell(this.grid, this.maps, f, ni, nj - dj, 0, dj);
+        f = r.face;
+        ni = r.i;
+        nj = r.j;
+      }
+    }
+    return { face: f, i: ni, j: nj };
   }
 
   getBlock(face: FaceId, i: number, j: number, k: number): number {

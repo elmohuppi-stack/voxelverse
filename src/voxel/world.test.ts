@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { FaceId } from '../core/coordinates';
 import { createTerrain } from '../world/terrain';
+import { buildEdgeMaps, neighborCell } from './faceGrid';
 import { buildChunkGeometry } from './mesher';
 import { AIR, GRASS, STONE, VoxelWorld } from './world';
 
@@ -51,6 +53,38 @@ describe('VoxelWorld', () => {
     data.seed = 5;
     data.worldgenVersion = 99;
     expect(w.loadEdits(JSON.stringify(data))).toBe(false);
+  });
+
+  it('normalisiert Ecken-Überschreitung über zwei Kantenschritte auf eine gültige Zelle', () => {
+    const w = makeWorld();
+    const size = w.grid.size;
+    const maps = buildEdgeMaps(w.grid);
+    for (const face of [0, 1, 2, 3, 4, 5] as FaceId[]) {
+      for (const [oi, oj] of [
+        [-1, -1],
+        [-1, size],
+        [size, -1],
+        [size, size],
+      ]) {
+        const n = w.normalizeCell(face, oi, oj);
+        expect(n.face).not.toBe(face);
+        expect(n.i).toBeGreaterThanOrEqual(0);
+        expect(n.i).toBeLessThan(size);
+        expect(n.j).toBeGreaterThanOrEqual(0);
+        expect(n.j).toBeLessThan(size);
+        // Die beiden einfachen Kantenschritte müssen ebenfalls gültig sein.
+        const di = oi < 0 ? -1 : 1;
+        const dj = oj < 0 ? -1 : 1;
+        const a = neighborCell(w.grid, maps, face, oi - di, oj - dj, di, 0);
+        const b = neighborCell(w.grid, maps, face, oi - di, oj - dj, 0, dj);
+        for (const r of [a, b]) {
+          expect(r.i).toBeGreaterThanOrEqual(0);
+          expect(r.i).toBeLessThan(size);
+          expect(r.j).toBeGreaterThanOrEqual(0);
+          expect(r.j).toBeLessThan(size);
+        }
+      }
+    }
   });
 
   it('mesht einen isolierten Block mit 6 Quad-Seiten', () => {

@@ -9,7 +9,7 @@
 
 - 1 Einheit = 1 Meter. Blockgröße logisch 1 m; LOD-Stufen 1/2/4/8 m.
 - Prototyp-Planet: Radius R = 1000 m (konfigurierbar, 1–5 km).
-- Chunk: 32³ Blöcke (Fallback 16³, Entscheidung in S3). Sichtradius 1 m-Voxel: 200 m.
+- Chunk: 32³ Blöcke (in S3 entschieden, E17: ⌀ ~4 ms/Chunk ≤ 10-ms-Budget; Fallback 16³ verworfen). Sichtradius 1 m-Voxel: 200 m.
 - Orbit-Höhe: 10–30 km. Floating-Origin-Rebase-Schwelle: 10 km Kameradistanz zum aktuellen Origin (Richtwert, in S4 messen).
 
 ## 2. Bezugssystem-Hierarchie
