@@ -116,6 +116,7 @@ Abweichungen werden gemessen und bewusst entschieden, nicht stillschweigend hing
 ## 6. Querschnittsthemen
 
 - **UI/HUD:** Inventar/Hotbar, Crafting-UI, Scanner-Anzeige, Karte mit Basen-Markern, Debug-HUD (Chunk-Grenzen, LOD-Färbung, Seed-Panel, FPS). Muster aus Elmocraft/Frontier übernehmen.
+- **Startmenü:** Welt-Preset (Normal 1 km / Klein 200–300 m / Testplanet), Seed, Startpunkt (Oberfläche/Orbit/Würfelkante), später Spielmodus (Creative/Story) und Planetenauswahl. **Testplanet:** klein, vollkommen glatt, Würfelkanten/-ecken farbig markiert (abschaltbares Debug-Overlay) – macht Naht- und Adjazenzfehler sofort sichtbar.
 - **Audio:** Minimal-Set von Anfang an – Ambient (Weltraum/Atmosphäre), Triebwerk, Mining/Building, UI. Atmosphärenwechsel muss hörbar sein.
 - **Steuerung:** Keybinds mit Rebinding (Frontier-Muster), Maus-Look, E Interaktion, Tab Inventar. Controller später.
 - **Onboarding – die ersten 15 Minuten:** Erwachen im Orbit (zwei Log-Sätze) → Landung mit eingeblendeter Steuerung → aussteigen, erste Blöcke minen → Werkbank bauen → Wrack-Signal des Scanners → erste Blaupause. Keine Questmarker-Pflichten.
@@ -155,7 +156,9 @@ Die riskanteste Technik wird **vor** Content bewiesen. Jede Phase endet in einem
 
 **Enthalten:** 1 Stern + 1 kugelförmiger Planet (1 km) + einfache Atmosphäre · prozedurales Terrain · begehbare, modifizierbare Voxel-Oberfläche · vorgefertigtes Schiff · Flug Orbit ↔ Oberfläche ohne Ladebildschirm · Landung/Start · Mining/Building · einfaches Inventar + Werkbank + wenige Rezepte · kleine Basis · Scanner-Signal + 1 Wrack + 3 Logs + 1 Blaupause · Onboarding · Anti-Softlock · lokales Speichern/Laden.
 
-**Nicht enthalten:** Multiplayer · Schiffskonstruktion · Produktionsketten · Gegner-KI · Questsystem/Cutscenes · mehrere Planeten · komplexe Überlebensmechaniken · vollständige Physiksimulation.
+**Spielmodi:** Creative (unbegrenzte Blöcke, freier Flug – auch Testmodus) und Story (MVP-Standard mit Fortschritt/Scanner/Logs), Auswahl im Startmenü. Survival erst später (Phase 6).
+
+**Nicht enthalten:** Multiplayer · Schiffskonstruktion · Produktionsketten · Gegner-KI · Questsystem/Cutscenes · mehrere Planeten · Survival-Modus/komplexe Überlebensmechaniken · vollständige Physiksimulation.
 
 Das MVP muss nicht umfangreich sein – es muss den zentralen Kreislauf überzeugend demonstrieren.
 

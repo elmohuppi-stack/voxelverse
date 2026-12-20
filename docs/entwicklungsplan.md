@@ -51,6 +51,15 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 > Stand 2026-12-20: Implementierung fertig. **Floating Origin** (`core/floatingOrigin.ts`): Weltkoordinaten float64 auf CPU, Rebase-Schwelle 10 km (Spec §1, per `?rebase=…` messbar); Origin folgt der Kamera, Spiel-Logik bleibt planet-lokal. Render-Raum: alles Planetennahe hängt an `worldRoot` (Position = −Origin), Kamera wird mitverschoben → GPU sieht nur kamera-relative Koordinaten (E13); Vertex-Buffer bleiben planet-lokal ≤ ~1,1 km. **Dynamische Near-Plane** `max(0.1, Höhe·0.02)` gegen Depth-Z-Fighting (fixe 0.1 ergäben bei 30 km ~570 m Tiefenauflösung); Fog skaliert mit der Höhe, damit der Planet im Orbit sichtbar bleibt. **Flugmodus als Testvehikel** (kein Phase-2-Schiff): `F` Start vom Boden, `?orbit=1` Start im Orbit (30 km), WASD + Maus (W/S Schub in Blickrichtung), Space/Shift radial, `L` deterministische Auto-Landung zum Landepad (exponentielle Konvergenz, dt-unabhängig), Touchdown ≤ 1.7 m → Walker-Übergabe. **ESC-Menü** mit Infos/Steuerung und Button zur Games-Übersicht (https://games.elmarhepp.de/); Simulation pausiert solange offen. Headless: 59 Vitest-Tests grün, u. a. Landepunkt-Reproduzierbarkeit über verschiedene dt-Muster und Rebase-Historien (face/i/j exakt, k ≤ 1 Block an der Ganzzahl-Grenze, physikalischer Landepunkt identisch), Rebase-Invarianz der modelViewMatrix, float32-Upload-Fehler < 0.1 mm, float64-vs-float32-Drift bei 30 km, Tiefenauflösung < 1 Block; Typecheck + Build grün. **Echten Bug gefunden und gefixt:** Tangentialbasis-Referenzwechsel bei |up.y| ≥ 0.99 ließ die Wish-Richtung kippen und bremste den Flug von ~2400 auf ~220 m/s → parallel transportierte Basis (Walker + Flight) + Regressions-Test. **Browser-Check User 2026-12-20 (bestanden):** User bestätigt S4 im Browser („sieht gut aus, S4 bestanden") – Orbit → Landung ohne sichtbares Jittern, Landepunkt reproduzierbar, Flugmodus und ESC-Menü funktionieren.
 
+### Test-Infrastruktur (begleitet S2–S4, kein eigenes Gate)
+
+- [ ] Testplanet-Preset `?planet=test`: kleiner Radius (200 m), **vollkommen glattes Terrain** (konstante Höhe, kein Noise) – Risse/Nahtfehler werden sofort sichtbar, stärkere Krümmung stresst die Kanten-Adjazenz
+- [ ] Farbige Markierung der 12 Würfelkanten + 8 Ecken (Debug-Overlay, abschaltbar, im Hilfe-Panel dokumentiert); optional Face-Färbung
+- [ ] Startmenü statt nur URL-Parameter: Welt-Preset (Normal 1 km / Klein 200–300 m / Testplanet), Seed-Eingabe, Startpunkt (Oberfläche / Orbit / Würfelkante); ersetzt die „URL-Parameter“-Tab im ESC-Menü
+- [ ] Bestanden: User startet den Testplanet im Browser ohne URL-Wissen, findet Kanten/Ecken über die Farbmarkierung und prüft Nahtfreiheit + Edit-Persistenz dort
+
+> Nutzen: schließt die offenen S2-/Phase-1-Naht-Checks billiger ab als Suchen im Noise-Terrain; Startmenü ist die Vorstufe der Planetenauswahl in Phase 4.
+
 ### Gate Phase 0 → 1
 
 - [ ] S1–S4 bestanden **oder** dokumentierter Fallback beschlossen (in [review.md](./review.md))
@@ -67,7 +76,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 **DoD:**
 - [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p
-- [ ] 0 Cracks an allen Kanten
+- [ ] 0 Cracks an allen Kanten (auf dem Testplanet verifiziert: glattes Terrain + Farbmarkierung)
 - [ ] Block-Edits überleben Reload
 - [ ] Vitest-Tests für Adjazenz/Meshing/Save-Roundtrip grün
 
@@ -89,6 +98,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ## Phase 3 – Spielbares MVP
 
+- [ ] Spielmodi mit Auswahl im Startmenü: **Creative** (unbegrenzte Blöcke, freier Flug, kein Fortschrittszwang – auch Testmodus für alle späteren Phasen) und **Story** (MVP-Standard: Fortschritt, Scanner, Wrack-Logs). Survival bewusst nicht im MVP (Phase 6)
 - [ ] Inventar/Hotbar
 - [ ] Werkzeuge + einfache Rezepte + Werkbank
 - [ ] Ressourcenverteilung (planetentyp-abhängig)
@@ -105,6 +115,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 - [ ] Ablauf aus [konzept.md](./konzept.md) §10 funktioniert vollständig und reproduzierbar
 - [ ] Neuer Spieler versteht die ersten 15 Minuten ohne Erklärung
 - [ ] Kein Softlock in den getesteten Szenarien (leerer Treibstoff, festgefahren, Schiff beschädigt)
+- [ ] Moduswahl wirkt korrekt: Creative ohne Ressourcenknappheit, Story mit Fortschrittstabelle; Wechsel nur über Neustart der Welt (kein In-Game-Toggle nötig)
 
 ## Phase 4 – Sonnensystem und Reisen
 
@@ -139,5 +150,6 @@ Bewusst offen; nichts davon ist Voraussetzung für das Grundspiel. Reihenfolge n
 - [ ] Raumstationen, Asteroidenbergbau
 - [ ] Höhlen/Ozeane, weitere Sonnensysteme
 - [ ] Lebensformen, optionale Gefahren
+- [ ] Survival-Modus (Überlebensmechaniken wie Energie/Sauerstoff, Gefahren) – bewusst nach dem MVP
 - [ ] Maschinen-Netzwerk als Story-Endgame (Akt 3)
 - [ ] Optionale Multiplayer-Funktion
