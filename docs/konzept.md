@@ -1,729 +1,207 @@
-# VOXELVERSE
+# VOXELVERSE – Konzept
 
-## Vision, Game Design & Entwicklungsplan
-
-**Projekt:** Voxelverse  
-**Genre:** 3D Space Sandbox / Exploration / Survival / Building  
-**Plattform:** Browser (Desktop zuerst)  
-**Technologie:** Three.js, JavaScript/TypeScript, Vite  
-**Spielmodus:** Singleplayer, optionale spätere Multiplayer-Erweiterung  
-**Grafikstil:** Stylisierte 3D-Voxel-Welt, Minecraft-inspiriert, mit eigenständiger visueller Gestaltung  
-**Erzählrahmen:** Verschollene Expedition (siehe [story-ideas.md](./story-ideas.md) und [story-review.md](./story-review.md))  
-**Review des Konzepts:** [review.md](./review.md)
+**Genre:** 3D Space Sandbox / Exploration / Building · **Plattform:** Browser (Desktop zuerst)
+**Technik:** Three.js, TypeScript (strict), Vite · **Modus:** Singleplayer, Multiplayer später optional
+**Verwandte Dokumente:** [Entscheidungen & Risiken](./review.md) · [Story](./story-review.md) · [Koordinaten-Spec](./spec/coordinates.md)
 
 ---
 
-# 1. Vision und Spielidee
+## 1. Vision und Kernidee
 
-Voxelverse ist ein prozedural generiertes Weltraum-Sandbox-Spiel, das die kreativen Möglichkeiten und Spielmechaniken von Minecraft mit der Weltraumerkundung, dem Raumschiffflug und der planetaren Vielfalt eines Space-Exploration-Spiels verbindet.
+Voxelverse verbindet Minecraft (Mining, Crafting, Building) mit Weltraumerkundung (No Man's Sky, Astroneer, Subnautica) – bewusst vereinfacht auf Browser-Umfang.
 
-Der Spieler erkundet ein prozedural generiertes Sonnensystem mit unterschiedlichen Planeten, Monden und später Raumstationen. Er kann auf Planeten landen, die Landschaft erkunden, Ressourcen abbauen, Materialien sammeln, Gegenstände craften und eigene Gebäude und Basen errichten.
+**Die zentrale Spielidee:** Ein Universum, das du erkunden, verändern und nach deinen Vorstellungen gestalten kannst.
 
-Mit selbst gebauten oder modifizierten Raumschiffen reist er zwischen den Himmelskörpern, entdeckt neue Ressourcen und erschließt immer größere Teile des Universums.
+Der Spieler erkundet ein prozedural generiertes Sonnensystem, landet auf kugelförmigen Voxel-Planeten, baut Rohstoffe ab, craftet Werkzeuge und Technik, errichtet Basen und reist mit Raumschiffen zwischen den Himmelskörpern – **ohne Ladebildschirm zwischen Weltraum und Oberfläche**.
 
-Die Welt ist vollständig dreidimensional und teilweise aus einzelnen Blöcken aufgebaut. Planeten sind echte Kugeln mit einer begehbaren, modifizierbaren Oberfläche. Sie können aus dem Weltraum betrachtet, angeflogen und ohne Ladebildschirm betreten werden.
+Der Erzählrahmen (verschollene Expedition, siehe [story-review.md](./story-review.md)) liefert das „Warum“, kein Skript.
 
-**Die zentrale Spielidee:**
+## 2. Gameplay-Schleife
 
-Ein Universum, das du erkunden, verändern und nach deinen Vorstellungen gestalten kannst.
+Erkunden → Ressourcen entdecken → abbauen → verarbeiten/craften → Werkzeuge, Ausrüstung und Schiff verbessern → Basis erweitern → neue Planeten erreichen → seltenere Ressourcen entdecken.
 
-Voxelverse soll die Stärken verschiedener Spielkonzepte vereinen:
+Beispiel: Seltenes Erz auf dem Wüstenplaneten → mit dem Schiff zur Basis transportieren → zu Legierung verarbeiten → besseren Antrieb bauen → weiter entfernten Planeten erreichen.
 
-- Minecraft: Mining, Crafting, Building, Ressourcen, Erkundung und kreative Freiheit.
-- No Man's Sky: Prozedurale Planeten, Sonnensysteme, Weltraumreisen und Entdeckungen.
-- Space Engineers: Raumschiffbau, technische Komponenten und funktionierende Konstruktionen.
-- Astroneer: Ressourcen, zugängliche Erkundung und spielerischer Fortschritt.
-- Subnautica: Entdeckungsgefühl, interessante Biome und schrittweise Erschließung einer unbekannten Welt.
+Erkundung wird über Fundorte, Blaupausen und seltene Biome belohnt (Subnautica-Muster): **Tech-Fortschritt ist Story-Fortschritt.**
 
-Die Spielmechaniken sollen dabei bewusst vereinfacht und auf einen überschaubaren Browser-Spielumfang angepasst werden.
+## 3. Die fünf Grundpfeiler (Kurzfassung)
 
-# 2. Die fünf Grundpfeiler des Spiels
+1. **Prozedurale Welten:** Seed-basierte Sonnensysteme; Planetentypen (erdähnlich, Wüste, Eis, vulkanisch, felsiger Mond, fremdartig) unterscheiden sich in Landschaft, Ressourcen und Atmosphäre – nicht nur in Texturen.
+2. **Mining, Crafting, Building:** Blöcke abbauen/platzieren, Erze sammeln, Werkzeuge verbessern, Maschinen bauen. Materialkette: Erz → Barren → Platten → Komponenten → Schiffsteile. Crafting startet einfach (Werkbank), Spezialstationen kommen später.
+3. **Raumschiffe:** Verbindendes Element und Fortschrittsträger. Start mit vorgefertigtem Schiff; Arcade-Steuerung mit vereinfachter Physik (Treibstoff, Landung, Start). Frei baubare Voxel-Schiffe erst in Phase 5.
+4. **Basen:** Zunächst Versorgung, Lagerung, Crafting. Später Energie, Erzverarbeitung, Automatisierung, vernetzte Außenposten.
+5. **Entdecken & Fortschritt:** Scanner findet Ressourcen, geologische Strukturen und technische Signale (POIs der Expedition). Verlassene Stationen, Wracks und Blaupausen geben der Erkundung ein konkretes „Dafür“.
 
-## 2.1 Prozedurale Welten und Planetenerkundung
+## 4. Welt und Maßstab
 
-Jedes Sonnensystem wird prozedural generiert. Planeten unterscheiden sich durch:
+### 4.1 Aufbau
 
-- Größe und Gravitation.
-- Landschaft und Topografie.
-- Biome und Klimazonen.
-- Atmosphäre und Himmel.
-- Ressourcen und Rohstoffe.
-- Vegetation und Lebensformen.
-- Besondere geografische oder geologische Merkmale.
+- Ein Sonnensystem: ein Stern, zunächst **3 Planeten + 1 Mond** (erdähnlich, Wüste, Eis; felsiger Mond). Weitere Typen später.
+- Jeder Himmelskörper: eigener Seed + Konfiguration, abgeleitet aus dem System-Seed.
+- **Planeten sind im MVP statisch** (keine Umlaufbahnen/Rotation). Das vermeidet Zielverfolgung und Frame-Wechsel; gelandete Schiffe sind Kinder des Planeten-Frames. Bewegung frühestens später, langsam, mit Autopilot.
+- Atmosphäre beeinflusst Himmel, Licht und Sichtweite; Weltraum ist nicht atembar. MVP: eine erdähnliche Atmosphäre. Wasser später als Sphäre bei Radius R₀ + Unterwasser-Nebel.
 
-Mögliche Planetentypen:
+### 4.2 Planetendarstellung – zwei Stufen, eine Datenquelle
 
-- Erdähnliche Planeten mit Wäldern, Wiesen, Bergen und Ozeanen.
-- Wüstenplaneten mit Sanddünen und Felsformationen.
-- Eisplaneten mit Gletschern und gefrorenen Seen.
-- Vulkanische Planeten mit Lava und vulkanischen Gebieten.
-- Felsige, atmosphärenlose Monde.
-- Fremdartige Planeten mit ungewöhnlichen Farben, Pflanzen und Landschaften.
+- Cube-Sphere (6 Würfelflächen → Kugel projiziert), Quadtree-LOD.
+- **Zwei Darstellungsstufen** (Entscheidung, siehe [review.md](./review.md)): Heightfield-Mesh für die Ferne, Voxel-Chunks für die Nähe – beide gespeist aus **derselben Terrain-Sampling-Funktion** (3D-Noise auf dem Richtungsvektor der Einheitskugel, keine 2D-UVs pro Fläche → keine Nähte an den 12 Kanten).
+- Der Quadtree wird **implizit** traversiert (top-down pro Frame), nie materialisiert. Voxel-Blätter = Quadtree-Blätter auf Maximaltiefe.
+- LOD-Übergänge mit Skirts/Stitching gegen T-Junctions; Chunk-Grenzen über Würfelflächen hinweg mit vorberechneten Rotationstabellen (Details: [spec/coordinates.md](./spec/coordinates.md)).
+- **Edits werden nicht ins Grob-LOD synchronisiert** (wie Minecraft-Fernchunks); Basen erscheinen als Kartenmarker.
+- Chunks dürfen lokal als flach behandelt werden – der Krümmungsfehler ist bei diesem Maßstab vernachlässigbar (Tabelle unten).
 
-Die Planeten sollen nicht nur unterschiedliche Texturen besitzen. Ihre Landschaften, Ressourcen und später auch ihre Spielmechaniken sollen sich unterscheiden.
+### 4.3 Maßstab (Entscheidungen + Richtwerte)
 
-## 2.2 Mining, Crafting und Building
+| Kenngröße | Prototyp (1 km Radius) |
+| --- | --- |
+| Blockgröße | 1 m logisch; LOD über 1/2/4/8 m |
+| Oberfläche / Umfang | ≈ 12,6 Mio. m² / ≈ 6,3 km |
+| Pfeilhöhenfehler 1-m-Block / 32er-Chunk | ≈ 125 µm / ≈ 13 cm |
+| Quadtree-Tiefe für 1-m-Blöcke | ≈ 11 |
+| float32-Auflösung in Planet-Entfernung | ≈ 0,12 mm (unkritisch) |
+| Orbit-Höhe | 10–30 km |
+| Interplanetare Distanzen | 100–500 km (komprimiert) |
+| Reisegeschwindigkeit / -zeit | bis ~5 km/s / 30–90 s, Autopilot optional |
 
-Das Minecraft-Prinzip bildet einen wesentlichen Bestandteil des Spiels.
+**Prototyp-Radius: 1 km, konfigurierbar** (Radius-Neubau-Muster aus Frontier). 5 km bleiben als Option; die Architektur ist radius-unabhängig. Kleine Planeten sind dichter, schneller iterierbar und fühlen sich besser an (Outer-Wilds-Effekt). Reisezeiten werden in S4/Phase 4 gegen das Spielfühl validiert.
 
-Der Spieler kann:
+## 5. Technische Architektur
 
-- Blöcke abbauen und platzieren.
-- Erze und andere Rohstoffe sammeln.
-- Werkzeuge herstellen und verbessern.
-- Materialien verarbeiten.
-- Maschinen und technische Einrichtungen herstellen.
-- Gebäude und Außenposten errichten.
-- Eigene Konstruktionen gestalten.
+### 5.1 Komponenten
 
-Es gibt unterschiedliche Materialklassen:
+- **World Manager:** Sonnensystem, Himmelskörper, Koordinaten, Streaming, Weltzustand.
+- **Planet System:** Cube-Sphere, Quadtree-LOD, Terrain, Biome, Ressourcen, Atmosphäre, Gravitation.
+- **Voxel System:** Blockdefinitionen, Chunks, Meshing, Mining/Building, Edit-Overlay.
+- **Space System:** Schiffe, Flugphysik, Navigation, Landung, Weltraumdarstellung.
+- **Entity System:** Spieler, Schiffe, Gebäude, Maschinen, interaktive Objekte.
+- **Gameplay System:** Inventar, Crafting, Scanner, Fortschritt.
+- **Persistence:** Seeds + `worldgenVersion` + sparse Delta-Chunks, Gebäude, Schiffe, Inventar.
 
-- Natürliche Materialien: Erde, Stein, Sand, Eis.
-- Erze: Eisen, Kupfer, Aluminium, seltene Metalle.
-- Verarbeitete Materialien: Metallplatten, Legierungen, Glas.
-- Technische Komponenten: Kabel, Elektronik, Energiezellen.
-- Spezielle Ressourcen: Kristalle, seltene Mineralien und außerirdische Materialien.
+Voxel- und Space-Engine sind Bestandteile **einer** Welt, keine getrennten Spiele.
 
-Crafting soll zunächst einfach und übersichtlich sein. Später kann ein mehrstufiges Produktionssystem entstehen.
+### 5.2 Rendering und Performance
 
-Beispiel:
+- Three.js, Chunk-basiertes Rendering, Frustum Culling, dynamisches LOD, asynchrones Streaming.
+- Web Worker für Terrain/Chunks; **Transferable ArrayBuffers** als Standard. SharedArrayBuffer nur, wenn der Host COOP/COEP-Header setzen kann (früh prüfen).
+- **Floating Origin** + kamera-relative Model-View-Matrizen (Pflicht gegen GPU-Jitter in Orbit-Distanzen). Spezifikation: [spec/coordinates.md](./spec/coordinates.md).
+- Greedy Meshing und Instancing: **optional, erst nach Messung** – Greedy Meshing verträgt sich schlecht mit per-Vertex-AO und verliert auf gekrümmten Chunks Wirkung.
+- Voxel-Chunks nur dort erzeugen, wo sie benötigt werden; Generation-Horizont beim Anflug (Chunks ab bestimmter Höhe vorab erzeugen), festes Frame-Budget, Notbremse: Anflug verlangsamen statt ruckeln.
 
-Eisenerz → Eisenbarren → Metallplatten → Maschinenbauteile → Raumschiffkomponenten.
+### 5.3 Physik und Schiffe
 
-## 2.3 Raumschiffe und Weltraumreisen
+- **Keine Physik-Engine** (Entscheidung): eigene schlanke Kollision (AABB/Sweep) + radiale Gravitation zum Planetenmittelpunkt; Spieler-Ausrichtung an der Oberflächennormalen. Arcade-Flugsteuerung.
+- **Schiff-Grid und Planeten-Grid verschmelzen nie.** Schiffe nutzen lokale XYZ-Koordinaten, zusammengefasste Geometrie (keine Einzelblock-Objekte), Remesh bei Änderungen. Landung per Snap auf Landepad/Abtastung der Oberfläche; keine allgemeine Voxel-vs-Voxel-Physik. Masse/Schwerpunkt aus Komponenten erst in Phase 5.
 
-Raumschiffe sind das verbindende Element zwischen den Planeten.
+### 5.4 Performance-Budget (Zielwerte, mittlere Hardware)
 
-Der Spieler startet mit einem einfachen Raumschiff und kann dieses im Laufe des Spiels verbessern.
+| Kenngröße | Ziel |
+| --- | --- |
+| Framerate | 60 fps @ 1080p |
+| Hauptthread | ≤ 8 ms pro Frame |
+| Chunk-Generierung 32³ im Worker | ≤ 10 ms |
+| Voxel-Sichtradius (1 m) | ≥ 200 m, LOD-Ringe 2/4/8 m |
+| Draw Calls | < 400 |
+| Arbeitsspeicher | < 400 MB |
+| Startzeit | < 5 s |
 
-Grundlegende Funktionen:
+Abweichungen werden gemessen und bewusst entschieden, nicht stillschweigend hingenommen.
 
-- Steuerung und Navigation.
-- Antrieb und Treibstoff.
-- Energieversorgung.
-- Landung und Start.
-- Transport von Ressourcen.
-- Inventar und Lagerraum.
+### 5.5 Speicherung
 
-Später sollen Raumschiffe aus einzelnen Blöcken und technischen Modulen zusammengesetzt werden können.
+- IndexedDB: Seed + **`worldgenVersion`** (ändert sich die Noise-Funktion, sind alte Stände inkompatibel – Versionierung ist Pflicht) + sparse Delta-Chunks (RLE/Palette) + Entities/Inventar.
+- Spielerposition **relativ zum Planeten** speichern, nicht in Weltkoordinaten.
+- Export/Import der Spielstände, Schema-Migration, `navigator.storage.persist()`.
+- Delta + Seed + deterministische Generierung halten die Tür für Multiplayer offen (Prinzip, nicht bauen).
 
-Mögliche Schiffskomponenten:
+## 6. Querschnittsthemen
 
-- Cockpit und Steuerung.
-- Reaktor und Energieversorgung.
-- Triebwerke.
-- Treibstofftanks.
-- Frachträume.
-- Scanner und Sensoren.
-- Lebenserhaltung.
-- Schilde und defensive Systeme.
+- **UI/HUD:** Inventar/Hotbar, Crafting-UI, Scanner-Anzeige, Karte mit Basen-Markern, Debug-HUD (Chunk-Grenzen, LOD-Färbung, Seed-Panel, FPS). Muster aus Elmocraft/Frontier übernehmen.
+- **Audio:** Minimal-Set von Anfang an – Ambient (Weltraum/Atmosphäre), Triebwerk, Mining/Building, UI. Atmosphärenwechsel muss hörbar sein.
+- **Steuerung:** Keybinds mit Rebinding (Frontier-Muster), Maus-Look, E Interaktion, Tab Inventar. Controller später.
+- **Onboarding – die ersten 15 Minuten:** Erwachen im Orbit (zwei Log-Sätze) → Landung mit eingeblendeter Steuerung → aussteigen, erste Blöcke minen → Werkbank bauen → Wrack-Signal des Scanners → erste Blaupause. Keine Questmarker-Pflichten.
+- **Einstellungen:** Quality-Presets (Frontier-Muster), Sichtweite, Auflösung; DE/EN-Strings von Anfang an (kostet fast nichts).
+- **Anti-Softlock (Pflicht):** Treibstoff aus Eis/Wasser per Notfall-Rezept craftbar; Schiff nie endgültig zerstörbar (nur beschädigt/reparierbar); Unstuck-Befehl; Bergung zur Basis als Rückfall. Kein Tod durch Absturz im MVP.
+- **Tests:** Vitest für reine Mathematik (Noise-Determinismus, Face-Adjazenz, Chunk-Meshing, Save-Roundtrip); jede wichtige Funktion wird im Browser überprüft. Screenshot-Regression für die Kernszene.
 
-Ein wichtiges Ziel ist, dass der Spieler nicht nur fertige Raumschiffe benutzt, sondern irgendwann eigene Schiffe konstruieren kann.
+## 7. Fortschritt (Entwurf, konkret in Phase 3/4)
 
-Der Raumschiffbau soll jedoch schrittweise entwickelt werden. Im ersten spielbaren Prototyp genügt ein vorgefertigtes Schiff.
+| Stufe | Werkzeug / Antrieb | Schlüsselressource | Reichweite |
+| --- | --- | --- | --- |
+| 1 | Basiswerkzeug, Basisantrieb | Stein, Eisen (Startplanet) | Startplanet + Mond |
+| 2 | Eisenwerkzeug, verbesserter Antrieb | Kupfer/Eisen-Legierung | inneres System |
+| 3 | Legierungswerkzeug, Fernantrieb | seltene Kristalle (Eis-/Wüstenplanet) | gesamtes System |
 
-## 2.4 Basen und Infrastruktur
+Blaupausen aus Fundstücken/Stationen schalten Stufen frei; der Scanner findet die Fundorte. Verbindet Erkundung, Crafting und Story zu einem Kreislauf.
 
-Der Spieler soll auf Planeten eigene Außenposten errichten können.
+## 8. Entwicklungsplan – Risiko zuerst
 
-Mögliche Einrichtungen:
+Die riskanteste Technik wird **vor** Content bewiesen. Jede Phase endet in einem spielbaren, überprüfbaren Ergebnis. Architekturentscheidungen werden als kurze ADRs in [review.md](./review.md) festgehalten; die KI implementiert, entscheidet aber nicht eigenmächtig über Architektur.
 
-- Wohnmodule.
-- Lager und Container.
-- Werkbänke und Crafting-Stationen.
-- Energieversorgung.
-- Solarpaneele und Generatoren.
-- Erzverarbeitung.
-- Automatische Förderanlagen.
-- Landeflächen für Raumschiffe.
+### Phase 0 – Fundament + Risiko-Spikes (POCs)
 
-Basen sollen zunächst hauptsächlich der Versorgung, Lagerung und Produktion dienen.
+**Ziel:** Machbarkeit der Kernmechanik beweisen, bevor Features entstehen.
 
-Später können automatisierte Produktionsketten und mehrere miteinander verbundene Außenposten hinzukommen.
+Setup: gemeinsames Vite-Projekt (TypeScript strict), Vitest, Debug-HUD; Elmocraft/Frontier auf Wiederverwendbares prüfen (siehe [review.md](./review.md)). Koordinaten-Spec ([spec/coordinates.md](./spec/coordinates.md)) als Arbeitsgrundlage.
 
-## 2.5 Entdecken und Fortschritt
+Vier Spikes, je 2–5 Tage, mit Abbruchkriterien:
 
-Das Spiel soll nicht nur aus Ressourcenabbau bestehen. Die Erkundung des Universums soll einen eigenen Anreiz bieten.
+| Spike | Beweis | Bestanden, wenn | Fallback bei Scheitern |
+| --- | --- | --- | --- |
+| **S1 – Koordinaten & Kamera** | Kugel (1 km, Heightfield, **ohne Voxel**) + Läufer mit radialer Gravitation | stabile Bewegung/Kamera, 60 fps, kein Jitter | Koordinatenmodell überarbeiten, bevor irgendetwas anderes gebaut wird |
+| **S2 – Cube-Sphere-Voxel** | Voxel-Chunks auf der Kugel, editierbar | 0 Cracks an allen 12 Kanten + 8 Ecken, Edit bleibt erhalten | Chunkgröße/Radius reduzieren, LOD-Stufen vereinfachen |
+| **S3 – Streaming** | Worker-Durchsatz + Chunk-Streaming | 32³-Chunk ≤ 10 ms, 200 m Sichtradius ohne Ruckler | 16³-Chunks, Sichtradius 128 m |
+| **S4 – Floating Origin** | Orbit (30 km) → Landung | kein sichtbares Jittern, Landepunkt reproduzierbar | häufigeres Origin-Rebasing, kamera-relative Matrizen prüfen |
 
-Mögliche Entdeckungen:
+**Gate:** Phase 1 beginnt erst, wenn S1–S4 bestanden sind oder ein dokumentierter Fallback beschlossen wurde. Scheitert S2 grundlegend, wird das Darstellungsmodell geändert – nicht das ganze Projekt.
 
-- Neue Rohstoffe.
-- Unbekannte Pflanzen und Lebensformen.
-- Besondere Landschaften.
-- Verlassene Forschungsstationen.
-- Alte Raumstationen und Wracks.
-- Seltene technische Komponenten.
-- Ungewöhnliche geologische Formationen.
-- Verborgene Orte und kleine Geschichten.
+### Phase 1 – Begehbarer, veränderbarer Voxel-Planet
 
-Ein Scanner kann die Umgebung analysieren und interessante Fundstellen markieren.
+Cube-Sphere + Quadtree + Terrain aus S2 ausbauen; radiale Gravitation, Spielerbewegung; **Mining und Building**; Edit-Overlay + lokale Speicherung (Delta, `worldgenVersion`).
 
-Der Fortschritt entsteht durch die Kombination von Erkundung, Ressourcen, Crafting und technischen Verbesserungen.
+**DoD:** 200 m @ 1 m Voxel mit 60 fps @ 1080p; 0 Cracks an allen Kanten; Block-Edits überleben Reload; Vitest-Tests für Adjazenz/Meshing grün.
 
-Der Erzählrahmen – die Spur einer verschollenen Expedition – ist in [story-review.md](./story-review.md) beschrieben; die ursprünglichen Ideen stehen in [story-ideas.md](./story-ideas.md).
+### Phase 2 – Nahtloser Weltraum-Übergang
 
-# 3. Die zentrale Gameplay-Schleife
+Smooth-/Heightfield-Darstellung aus derselben Sampling-Funktion; dynamischer LOD-Wechsel; vorgefertigtes Schiff, Arcade-Flug, Landung/Start; Atmosphäreneffekte; Streaming während des Anflugs (Generation-Horizont, Notbremse); Floating Origin aus S4 integrieren.
 
-Das Spiel basiert auf einem kontinuierlichen Kreislauf:
+**DoD:** Orbit → Landung → Aussteigen → Start → Orbit ohne Szenenwechsel/Ladebildschirm, ohne Ruckler; veränderte Welt bleibt erhalten. **Wichtigster technischer Meilenstein.**
 
-1. Einen Planeten oder Mond erkunden.
-2. Interessante Ressourcen und Fundorte entdecken.
-3. Rohstoffe abbauen und sammeln.
-4. Materialien verarbeiten und Gegenstände craften.
-5. Werkzeuge, Ausrüstung und Raumschiff verbessern.
-6. Eine Basis errichten oder erweitern.
-7. Neue Planeten und Sonnensysteme erreichen.
-8. Seltenere Ressourcen und neue Möglichkeiten entdecken.
-9. Den eigenen technologischen Fortschritt weiterentwickeln.
+### Phase 3 – Spielbares MVP
 
-Die einzelnen Mechaniken sollen sich gegenseitig sinnvoll ergänzen.
+Inventar/Hotbar, Werkzeuge, einfache Rezepte, Werkbank; kleine Basis; Ressourcenverteilung; Scanner mit technischem Signal; **Story-Minimum: 1 Wrack-POI, 3 Logs, 1 Blaupause**; Onboarding-Skript; Anti-Softlock; Speichern/Laden inkl. Export; Audio-Minimal-Set; Settings.
 
-Beispiel:
+**DoD:** Der Ablauf aus §10 funktioniert vollständig und reproduzierbar; ein neuer Spieler versteht die ersten 15 Minuten ohne Erklärung.
 
-Auf einem Wüstenplaneten findet der Spieler ein seltenes Erz. Er baut es ab und transportiert es mit seinem Raumschiff zu seiner Basis. Dort verarbeitet er das Erz zu einer Legierung, aus der er einen verbesserten Antrieb herstellt. Mit diesem Antrieb kann er anschließend einen weiter entfernten Planeten erreichen.
+### Phase 4 – Sonnensystem und Reisen
 
-Das ist der grundlegende Fortschrittsgedanke von Voxelverse.
+3 Planeten + 1 Mond mit unterschiedlichen Biomen/Ressourcen; Navigation/Zielauswahl, interplanetarer Flug, Treibstoffsystem; Fortschrittstabelle (§7) ausbalancieren; weitere POI-Archetypen und Logs (Story-Akt 2).
 
-# 4. Weltaufbau und Universum
+**DoD:** Reise zu jedem Himmelskörper in 30–90 s möglich; jede Reise liefert neuen Rohstoff, neue Blaupause oder neues Log; kein Softlock bei leerem Treibstoff.
 
-## 4.1 Sonnensysteme
+### Phase 5 – Raumschiffbau
 
-Die Spielwelt besteht aus prozedural generierten Sonnensystemen.
+Bewegliches Voxel-Grid (getrennt vom Planeten-Grid), Schiffskomponenten (Cockpit, Reaktor, Triebwerke, Tanks, Fracht), Energie/Masse/Schwerpunkt, Schiff speichern/laden; geborgene Expeditionsmodule erweitern das Schiff.
 
-Ein Sonnensystem enthält:
+**DoD:** Selbst gebautes Schiff fliegt, landet und wird korrekt gespeichert; Komponentenwerte beeinflussen Flugverhalten spürbar.
 
-- Einen oder mehrere Sterne.
-- Unterschiedliche Planeten.
-- Monde.
-- Später Asteroiden und Raumstationen.
+### Phase 6 – Offen: Tiefe und Erweiterungen
 
-Jeder Himmelskörper erhält einen eindeutigen Seed und eine eigene Konfiguration.
+Automatisierung/Produktionsketten, Raumstationen, Asteroiden, Höhlen/Ozeane, weitere Sonnensysteme, Lebensformen, das Maschinen-Netzwerk als Story-Endgame (Akt 3), optionale Gefahren, optionale Multiplayer-Funktion. Bewusst offen; nichts davon ist Voraussetzung für das Grundspiel.
 
-Die Positionen der Planeten und ihre grundlegenden Eigenschaften werden aus dem Seed abgeleitet.
+## 9. MVP – der erste spielbare Prototyp
 
-Für den Anfang genügt ein kleines Sonnensystem mit einem Stern und drei unterschiedlichen Planeten.
+**Enthalten:** 1 Stern + 1 kugelförmiger Planet (1 km) + einfache Atmosphäre · prozedurales Terrain · begehbare, modifizierbare Voxel-Oberfläche · vorgefertigtes Schiff · Flug Orbit ↔ Oberfläche ohne Ladebildschirm · Landung/Start · Mining/Building · einfaches Inventar + Werkbank + wenige Rezepte · kleine Basis · Scanner-Signal + 1 Wrack + 3 Logs + 1 Blaupause · Onboarding · Anti-Softlock · lokales Speichern/Laden.
 
-## 4.2 Planeten
+**Nicht enthalten:** Multiplayer · Schiffskonstruktion · Produktionsketten · Gegner-KI · Questsystem/Cutscenes · mehrere Planeten · komplexe Überlebensmechaniken · vollständige Physiksimulation.
 
-Planeten sind kugelförmig und besitzen eine vollständig dreidimensionale Oberfläche.
+Das MVP muss nicht umfangreich sein – es muss den zentralen Kreislauf überzeugend demonstrieren.
 
-Die Geometrie basiert auf einer Cube-Sphere-Struktur mit sechs Würfelflächen, die auf eine Kugel projiziert werden.
+## 10. Definition des Projekterfolgs
 
-Die Oberfläche wird durch ein hierarchisches Patch-System (Quadtree) unterteilt.
+Der Spieler startet mit einem Raumschiff im Orbit eines prozedural generierten Planeten. Er fliegt zu, erkennt zunehmend Details und landet ohne Ladebildschirm. Er steigt aus, erkundet, baut Ressourcen ab und errichtet eine kleine Basis. Er kehrt zum Schiff zurück, startet und fliegt wieder in den Weltraum.
 
-Die Darstellung erfolgt abhängig von der Entfernung:
+Der Planet ist kein statischer Hintergrund: Die veränderte Welt bleibt erhalten, er kann jederzeit zurückkehren und weiterbauen.
 
-- Große Entfernung: vereinfachte Smooth-Sphere.
-- Anflug: zunehmend detaillierte Terrain-Meshes.
-- Oberfläche: Voxel-Chunks.
-- Nahbereich: vollständig modifizierbare Blöcke.
-
-Die Smooth-Darstellung und die Voxel-Darstellung müssen auf denselben Terrain-Daten basieren.
-
-Es gibt keine starre Grenze, an der zwischen zwei unabhängigen Planetensystemen gewechselt wird. Das Level of Detail wird dynamisch anhand der Kameradistanz und der benötigten Darstellungsqualität gesteuert.
-
-## 4.3 Planetengröße und Maßstab
-
-Für den ersten technischen Prototyp wird ein Planet mit einem Radius von ungefähr 5 km verwendet.
-
-Die Blockgröße beträgt zunächst 1 m als logische Einheit.
-
-Die tatsächliche Terrain-Auflösung kann abhängig von der Entfernung und der benötigten Detailstufe variieren.
-
-Später können größere Planeten realisiert werden, ohne das grundlegende System neu entwickeln zu müssen.
-
-## 4.4 Atmosphäre und Umgebung
-
-Atmosphäre ist Bestandteil des Planetensystems.
-
-- Der Weltraum ist grundsätzlich nicht atembar.
-- Planeten können eine Atmosphäre besitzen oder atmosphärenlos sein.
-- Atmosphären beeinflussen Himmel, Beleuchtung und Sichtweite.
-- Einige Planeten besitzen eine erdähnliche, atembare Atmosphäre.
-- Andere Planeten können dünne, giftige oder ungewöhnliche Atmosphären besitzen.
-
-Für den ersten Prototyp genügt eine erdähnliche Atmosphäre.
-
-Später können Atmosphären auch Einfluss auf die Flugsteuerung und den Eintritt in die Atmosphäre haben.
-
-# 5. Spielmechaniken im Detail
-
-## 5.1 Spieler und Bewegung
-
-Der Spieler kann:
-
-- Laufen und springen.
-- Sich auf kugelförmigen Oberflächen bewegen.
-- Ressourcen abbauen.
-- Gegenstände benutzen.
-- Gebäude errichten.
-- Raumschiffe betreten und verlassen.
-
-Die Gravitation orientiert sich am Mittelpunkt des jeweiligen Planeten.
-
-Die lokale Ausrichtung des Spielers wird entsprechend der Oberflächennormalen angepasst.
-
-Für den Anfang genügt eine einfache physikalische Simulation mit radialer Gravitation.
-
-## 5.2 Mining und Ressourcen
-
-Blöcke können abgebaut und platziert werden.
-
-Die Ressourcenvorkommen werden prozedural generiert und sind abhängig vom Planetentyp.
-
-Unterschiedliche Werkzeuge können unterschiedliche Materialien abbauen.
-
-Die Ressourcenverteilung soll einen Grund liefern, mehrere Planeten zu erkunden.
-
-## 5.3 Crafting und Technologie
-
-Das Crafting beginnt mit einer einfachen Werkbank.
-
-Später kommen spezialisierte Stationen hinzu:
-
-- Materialverarbeitung.
-- Elektronikproduktion.
-- Maschinenbau.
-- Schiffswerft.
-- Energieproduktion.
-
-Technologische Verbesserungen werden über gefundene Ressourcen und herstellbare Komponenten ermöglicht.
-
-## 5.4 Raumschiffe
-
-Das erste Raumschiff ist ein vorgefertigtes, einfaches Transport- und Erkundungsschiff.
-
-Die Steuerung ist arcade-orientiert und wird durch eine vereinfachte Physik ergänzt.
-
-Wichtige Funktionen:
-
-- Beschleunigen und Bremsen.
-- Drehen und Steuern.
-- Landen und Starten.
-- Planetare Gravitation.
-- Treibstoffverbrauch.
-- Übergang zwischen Atmosphäre und Weltraum.
-
-Später kommen frei konstruierbare Schiffe mit beweglichen Voxel-Strukturen hinzu.
-
-## 5.5 Basen und Maschinen
-
-Basen bestehen aus platzierbaren Blöcken und später funktionalen Modulen.
-
-Zunächst liegt der Schwerpunkt auf Gebäuden und Lagerung.
-
-Im weiteren Verlauf können Maschinen Ressourcen verarbeiten und Produktionsketten automatisieren.
-
-## 5.6 Scanner und Entdeckungen
-
-Ein Scanner ermöglicht die Analyse der Umgebung.
-
-Er kann beispielsweise anzeigen:
-
-- Ressourcen in der Umgebung.
-- Interessante geologische Strukturen.
-- Unbekannte Pflanzen.
-- Besondere Fundorte.
-- Technische Signale.
-
-Damit erhält die Erkundung eine zusätzliche Spielmechanik, ohne sofort komplexe Quest- und Missionssysteme zu benötigen.
-
-# 6. Technische Architektur
-
-## 6.1 Grundprinzip
-
-Voxelverse verwendet eine gemeinsame Weltarchitektur mit unterschiedlichen Darstellungs- und Simulationssystemen.
-
-Die Voxel-Engine und die Space-Engine sind keine getrennten Spiele, sondern unterschiedliche Bestandteile einer gemeinsamen Welt.
-
-Die bestehenden Projekte sollen als Ausgangspunkt dienen:
-
-- games.elmarhepp.de/games/voxel/
-- games.elmarhepp.de/games/elmos-sky/
-
-Vorhandene Systeme sollen analysiert und sinnvoll wiederverwendet werden. Es ist nicht das Ziel, beide Codebasen blind zusammenzukopieren.
-
-## 6.2 Architekturkomponenten
-
-**World Manager**
-
-- Verwaltung des Sonnensystems.
-- Planeten und Himmelskörper.
-- Koordinatensystem.
-- Weltzustand.
-- Streaming und Sichtbarkeit.
-
-**Planet System**
-
-- Cube-Sphere.
-- Quadtree-LOD.
-- Terrain-Generierung.
-- Biome und Ressourcen.
-- Atmosphäre und Gravitation.
-
-**Voxel System**
-
-- Blockdefinitionen.
-- Chunk-Verwaltung.
-- Mesh-Generierung.
-- Mining und Building.
-- Terrain-Modifikationen.
-
-**Space System**
-
-- Raumschiffe.
-- Flugphysik.
-- Navigation.
-- Orbit und Landung.
-- Weltraumdarstellung.
-
-**Entity System**
-
-- Spieler.
-- Raumschiffe.
-- Gebäude.
-- Maschinen.
-- Interaktive Objekte.
-
-**Gameplay System**
-
-- Inventar.
-- Crafting.
-- Ressourcen.
-- Scanner.
-- Spielfortschritt.
-
-**Persistence System**
-
-- Spielstände.
-- Planetenseeds.
-- Veränderte Chunks.
-- Gebäude und Schiffe.
-- Spielerinventar.
-
-## 6.3 Rendering und Performance
-
-Technische Grundsätze:
-
-- Three.js als gemeinsamer Renderer.
-- Chunk-basiertes Rendering.
-- Greedy Meshing zur Reduzierung der Geometrie.
-- Instanced Rendering für wiederkehrende Objekte.
-- Web Worker für Terrain- und Chunk-Generierung.
-- Dynamisches LOD.
-- Frustum Culling.
-- Asynchrones Chunk-Streaming.
-- Floating Origin für große Distanzen.
-
-Voxel-Chunks werden nur dort erzeugt, wo sie benötigt werden.
-
-Die Planetengeometrie darf nicht vollständig aus hochauflösenden Einzelblöcken bestehen.
-
-## 6.4 Bewegliche Voxel-Strukturen
-
-Planetenterrain und Raumschiffe verwenden dieselben grundlegenden Blockdefinitionen, aber unterschiedliche Koordinaten- und Simulationssysteme.
-
-Planeten verwenden gekrümmte Oberflächenkoordinaten.
-
-Raumschiffe verwenden lokale dreidimensionale XYZ-Koordinaten.
-
-Raumschiffe werden aus zusammengefassten Geometrien gerendert. Einzelne Blöcke werden nicht als separate Three.js-Objekte verwaltet.
-
-Bei Veränderungen wird die betroffene Geometrie neu aufgebaut.
-
-Später können Masse, Schwerpunkt, Energieverbrauch und Antriebsleistung aus den eingebauten Komponenten berechnet werden.
-
-## 6.5 Technologien
-
-- Three.js: 3D-Rendering.
-- JavaScript/TypeScript: Spiellogik.
-- Vite: Entwicklungsumgebung und Build.
-- Simplex-Noise oder vergleichbare Noise-Verfahren: Terrain.
-- IndexedDB: lokale Spielstände.
-- Web Worker: Hintergrundberechnungen.
-- GLTF/GLB: optionale externe Modelle und Assets.
-
-Bestehende Abhängigkeiten und Bibliotheken der beiden Ausgangsprojekte werden zunächst geprüft, bevor neue technische Entscheidungen getroffen werden.
-
-# 7. Entwicklungsplan und Meilensteine
-
-Die Entwicklung erfolgt in aufeinander aufbauenden, spielbaren Abschnitten.
-
-## Phase 0 – Projektintegration
-
-**Ziel:** Eine gemeinsame technische Grundlage schaffen.
-
-Aufgaben:
-
-- Beide bestehenden Projekte analysieren.
-- Wiederverwendbare Komponenten identifizieren.
-- Gemeinsames Vite-Projekt aufsetzen.
-- Three.js-Version und Abhängigkeiten vereinheitlichen.
-- Koordinaten- und Entity-System definieren.
-- Erste gemeinsame Szene erstellen.
-
-Ergebnis: Voxel- und Space-System können in derselben Anwendung betrieben werden.
-
-## Phase 1 – Kugelförmiger Voxel-Planet
-
-**Ziel:** Einen vollständig begehbaren und modifizierbaren Planeten erstellen.
-
-Aufgaben:
-
-- Cube-Sphere implementieren.
-- Quadtree-Patches aufbauen.
-- Prozedurales Terrain generieren.
-- Voxel-Chunks auf der gekrümmten Oberfläche erzeugen.
-- Chunk-Grenzen und Würfelflächen verbinden.
-- Terrain-LOD entwickeln.
-- Radiale Gravitation implementieren.
-- Spielerbewegung auf der Kugel ermöglichen.
-
-Ergebnis: Der Spieler kann auf einem prozedural generierten, kugelförmigen Voxel-Planeten laufen und die Landschaft betrachten.
-
-## Phase 2 – Weltraum und nahtloser Übergang
-
-**Ziel:** Vom Weltraum auf die Planetenoberfläche fliegen können.
-
-Aufgaben:
-
-- Smooth-Planetendarstellung.
-- Gemeinsame Terrain-Daten für Smooth-Mesh und Voxel-System.
-- Dynamischer LOD-Wechsel.
-- Integration der Space-Engine.
-- Raumschiffsteuerung.
-- Atmosphäreneffekte.
-- Gravitation und Landung.
-- Start von der Oberfläche.
-- Streaming während des Anflugs.
-
-Ergebnis: Ein durchgehender Übergang zwischen Weltraum und Planetenoberfläche ohne Szenenwechsel oder Ladebildschirm.
-
-Dies ist der wichtigste technische Meilenstein des Projekts.
-
-## Phase 3 – Mining, Building und Crafting
-
-**Ziel:** Aus der technischen Demo ein erstes richtiges Spiel machen.
-
-Aufgaben:
-
-- Blöcke abbauen.
-- Blöcke platzieren.
-- Ressourcenverteilung.
-- Werkzeuge und Inventar.
-- Einfache Crafting-Rezepte.
-- Werkbank.
-- Kleine Gebäude und Außenposten.
-- Lokale Speicherung veränderter Chunks.
-
-Ergebnis: Der Spieler kann einen Planeten erkunden, Rohstoffe sammeln und eine eigene kleine Basis errichten.
-
-## Phase 4 – Sonnensystem und interplanetare Reisen
-
-**Ziel:** Mehrere unterschiedliche Himmelskörper spielbar machen.
-
-Aufgaben:
-
-- Sonnensystem generieren.
-- Mehrere Planeten und Monde.
-- Unterschiedliche Planetentypen und Biome.
-- Planetenspezifische Ressourcen.
-- Navigation und Zielauswahl.
-- Interplanetarer Flug.
-- Treibstoffsystem.
-- Ressourcen transportieren.
-
-Ergebnis: Der Spieler kann zwischen verschiedenen Planeten reisen und diese erschließen.
-
-## Phase 5 – Raumschiffbau und technische Systeme
-
-**Ziel:** Eigene Raumschiffe entwickeln und modifizieren.
-
-Aufgaben:
-
-- Bewegliches Voxel-Grid für Schiffe.
-- Schiffskomponenten.
-- Antrieb und Reaktor.
-- Energieversorgung.
-- Frachträume.
-- Schiffsmodifikationen.
-- Masse und Schwerpunkt.
-- Schiff speichern und laden.
-
-Ergebnis: Der Spieler kann eigene Raumschiffe bauen und verbessern.
-
-## Phase 6 – Basen, Automatisierung und Erweiterungen
-
-**Ziel:** Langfristige Spieltiefe schaffen.
-
-Mögliche Erweiterungen:
-
-- Automatisierte Ressourcenförderung.
-- Produktionsketten.
-- Raumstationen.
-- Asteroidenbergbau.
-- Neue Werkzeuge und Technologien.
-- Außerirdische Pflanzen und Lebensformen.
-- Verlassene Anlagen und Wracks.
-- Forschungs- und Entdeckungsmechaniken.
-- Größere Sonnensysteme.
-- Optionale Multiplayer-Funktion.
-
-Diese Phase ist bewusst offen gehalten.
-
-# 8. MVP – Der erste spielbare Prototyp
-
-Der erste Prototyp soll bewusst klein bleiben.
-
-Er enthält:
-
-- Ein Sonnensystem.
-- Einen Stern.
-- Einen kugelförmigen Planeten.
-- Eine einfache Atmosphäre.
-- Prozedural generiertes Terrain.
-- Begehbare Voxel-Oberfläche.
-- Ein vorgefertigtes Raumschiff.
-- Flug zwischen Orbit und Oberfläche.
-- Landung und Abheben.
-- Mining und Building.
-- Einfaches Inventar.
-- Einfache Ressourcen.
-- Eine Werkbank.
-- Eine kleine Basis.
-- Lokales Speichern.
-
-**Nicht Bestandteil des MVP:**
-
-- Multiplayer.
-- Komplexe Raumschiffkonstruktion.
-- Umfangreiche Produktionsketten.
-- Komplexe Gegner-KI.
-- Quests und umfangreiche Story.
-- Große Universen mit hunderten Planeten.
-- Komplexe Überlebensmechaniken.
-- Vollständige Simulation sämtlicher physikalischer Vorgänge.
-
-Das MVP muss nicht besonders umfangreich sein. Es muss den zentralen Spielkreislauf überzeugend demonstrieren.
-
-# 9. Visuelle Gestaltung
-
-Voxelverse soll eine eigenständige, stilisierte 3D-Grafik erhalten.
-
-Grundrichtung:
-
-- Minecraft-inspirierte Blockstrukturen.
-- Kugelförmige, glaubwürdig wirkende Planeten.
-- Stylisierte Landschaften und Biome.
-- Technisch wirkende Raumschiffe.
-- Gut erkennbare Ressourcen und Gebäude.
-- Atmosphärische Beleuchtung und Weltraumdarstellung.
-
-Die Grafik soll nicht versuchen, Fotorealismus zu erreichen.
-
-Wichtiger sind eine konsistente visuelle Sprache, interessante Landschaften und ein überzeugender Maßstab zwischen Spieler, Gebäuden, Schiffen und Planeten.
-
-Die Blockstrukturen dürfen klar erkennbar sein. Die Planeten sollen aus dem Weltraum trotzdem wie zusammenhängende Himmelskörper wirken.
-
-# 10. Entwicklungsprinzipien
-
-Für die gesamte Entwicklung gelten folgende Grundsätze:
-
-1. **Spielbarkeit vor technischer Perfektion:** Möglichst früh einen spielbaren Prototyp erstellen.
-2. **Vertikale Entwicklung:** Nicht erst alle Systeme einzeln fertigstellen, sondern früh zusammenführen.
-3. **Wiederverwendung:** Bestehende Voxel- und Space-Codebasen als Ausgangspunkt verwenden.
-4. **Modulare Architektur:** Neue Mechaniken sollen ergänzt werden können, ohne das Fundament neu zu schreiben.
-5. **Performance von Anfang an:** LOD, Chunk-Streaming und effizientes Rendering früh berücksichtigen.
-6. **Singleplayer zuerst:** Multiplayer bleibt eine spätere Erweiterung.
-7. **Kleine, überprüfbare Meilensteine:** Jede Entwicklungsphase muss ein konkret spielbares Ergebnis liefern.
-8. **KI-gestützte Entwicklung:** Anforderungen, Architektur und Tests werden schrittweise konkretisiert. KI übernimmt möglichst viel Implementierung; jede wichtige Funktion wird im Browser überprüft.
-
-# 11. Prioritäten und offene Architekturentscheidungen
-
-Folgende Entscheidungen gelten zunächst als Projektvorgaben:
-
-| Thema             | Vorgabe                              |
-| ----------------- | ------------------------------------ |
-| Spielname         | Voxelverse                           |
-| Genre             | Space Sandbox                        |
-| Perspektive       | 3D, frei bewegliche Kamera           |
-| Rendering         | Three.js                             |
-| Planetengeometrie | Cube-Sphere                          |
-| Oberflächen       | Modifizierbare Voxel                 |
-| Terrain-LOD       | Quadtree                             |
-| Blockgröße        | 1 m als logische Einheit             |
-| Prototyp-Planet   | 5 km Radius                          |
-| Flugsteuerung     | Arcade mit vereinfachter Physik      |
-| Raumschiffe       | Zunächst vorgefertigt, später baubar |
-| Weltgenerierung   | Prozedural und Seed-basiert          |
-| Spielmodus        | Singleplayer                         |
-| Speicherung       | IndexedDB                            |
-| Multiplayer       | Spätere Option                       |
-
-Noch zu untersuchen und nicht vorschnell festzulegen:
-
-- Wie Terrain-Änderungen effizient auf die grobe Planetendarstellung übertragen werden.
-- Wie Quadtree-Patches und Voxel-Chunks nahtlos zusammenarbeiten.
-- Wie die Voxel-Auflösung an unterschiedliche Planetengrößen angepasst wird.
-- Wie bewegliche Voxel-Schiffe performant simuliert werden.
-- Wie Weltzustände und Chunk-Daten effizient gespeichert werden.
-- Wie weit die vorhandenen Codebasen wiederverwendet werden können.
-
-# 12. Langfristige Erweiterungsmöglichkeiten
-
-Nach einem erfolgreichen Grundspiel kann Voxelverse schrittweise wachsen.
-
-**Erkundung**
-
-- Weitere Sonnensysteme.
-- Besondere Planeten und seltene Biome.
-- Unterirdische Höhlen und Kavernen.
-- Ozeane und Unterwassererkundung.
-- Asteroiden und Raumwracks.
-
-**Technik**
-
-- Komplexere Raumschiffe.
-- Raumstationen.
-- Automatisierung.
-- Energie- und Produktionsnetzwerke.
-- Erweiterte Navigation und Scanner.
-
-**Spielwelt**
-
-- Außerirdische Lebensformen.
-- Seltene Entdeckungen.
-- Verlassene Zivilisationen.
-- Forschungsmissionen.
-- Kleine Geschichten und Ereignisse.
-
-**Spielmechaniken**
-
-- Handel.
-- Kolonisierung.
-- Transportmissionen.
-- Verteidigung von Außenposten.
-- Optionale Gefahren und Gegner.
-- Multiplayer und gemeinsames Bauen.
-
-Diese Elemente sind keine Voraussetzung für das Grundspiel. Sie sollen erst dann entwickelt werden, wenn die zentralen Systeme stabil funktionieren.
-
----
-
-# 13. Definition des Projekterfolgs
-
-Voxelverse hat sein erstes Entwicklungsziel erreicht, wenn folgender Ablauf funktioniert:
-
-Der Spieler startet mit einem Raumschiff im Orbit eines prozedural generierten Planeten. Er fliegt auf den Planeten zu, erkennt zunehmend die Details der Landschaft und landet ohne Ladebildschirm auf der Oberfläche.
-
-Dort steigt er aus, erkundet die Umgebung, baut Ressourcen ab und errichtet mit diesen Materialien eine kleine Basis.
-
-Anschließend kehrt er zu seinem Raumschiff zurück, startet und fliegt wieder in den Weltraum.
-
-Der Planet ist dabei kein statischer Hintergrund. Die vom Spieler veränderte Welt bleibt erhalten. Er kann jederzeit zurückkehren und seine Arbeit fortsetzen.
-
-**Das ist Voxelverse in seiner kleinsten vollständigen Form.**
-
-Alle weiteren Systeme sollen dieses Grundkonzept erweitern, vertiefen und bereichern – nicht davon ablenken.
+**Das ist Voxelverse in seiner kleinsten vollständigen Form.** Alle weiteren Systeme erweitern dieses Grundkonzept – sie lenken nicht davon ab.
 
 **Leitgedanke: Explore. Mine. Build. Fly. Repeat.**
