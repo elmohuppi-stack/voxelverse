@@ -1,0 +1,54 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+canvas {
+  display: block;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  padding: 8px 10px;
+  font: 12px/1.5 ui-monospace, monospace;
+  color: #dfe8ff;
+  background: rgba(8, 12, 24, 0.55);
+  border-radius: 6px;
+  white-space: pre;
+  pointer-events: none;
+}
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+#hint {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  font: 13px ui-monospace, monospace;
+  color: #dfe8ff;
+  background: rgba(8, 12, 24, 0.55);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+#hint.hidden {
+  display: none;
+}

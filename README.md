@@ -30,6 +30,15 @@ Start im Orbit eines prozeduralen Planeten (1 km Radius) → Landung ohne Ladebi
 | [docs/story-review.md](docs/story-review.md) | Gewählte Story-Prämisse, 3-Akt-Struktur, MVP-Umfang |
 | [docs/story-ideas.md](docs/story-ideas.md) | Archiv: die drei ursprünglichen Story-Ideen |
 
+## Lokal starten
+
+```bash
+npm install
+npm run dev      # http://localhost:5173/  (Parameter: ?seed=…&radius=…&res=…)
+npm test         # Vitest
+npm run build    # Typecheck + Produktions-Build
+```
+
 ## Status und nächster Schritt
 
-Konzeptphase abgeschlossen; Entscheidungen und Risiken sind festgehalten. Als Nächstes: **Phase 0 – gemeinsames Vite/TypeScript-Projekt aufsetzen und die vier Risiko-Spikes S1–S4 beweisen** (Kugel + Läufer → Cube-Sphere-Voxel → Worker-Streaming → Floating Origin). Erst danach beginnt der Feature-Ausbau.
+Phase 0 läuft: Grundgerüst (Vite + TypeScript strict + Vitest + Debug-HUD) steht, **Spike S1 ist implementiert** (Heightfield-Kugel + Läufer mit radialer Gravitation) und wartet auf den Browser-Check. Danach: S2 (Cube-Sphere-Voxel), S3 (Streaming), S4 (Floating Origin). Fortschritt: [docs/entwicklungsplan.md](docs/entwicklungsplan.md).

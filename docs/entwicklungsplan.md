@@ -13,9 +13,9 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ### Setup
 
-- [ ] Gemeinsames Vite-Projekt, TypeScript strict
-- [ ] Vitest eingerichtet, erste Tests laufen in CI/lokal
-- [ ] Debug-HUD (FPS, Chunk-Grenzen, LOD-Färbung, Seed-Panel)
+- [x] Gemeinsames Vite-Projekt, TypeScript strict
+- [x] Vitest eingerichtet, erste Tests laufen lokal (9 Tests grün; CI folgt)
+- [x] Debug-HUD (FPS, Position/Face, Höhe über Grund, Seed/Radius; Chunk-Grenzen/LOD-Färbung folgen mit S2)
 - [ ] Elmocraft/Frontier auf Wiederverwendbares geprüft (Ergebnis in [review.md](./review.md) §3)
 - [ ] Hosting-Check: COOP/COEP möglich? → Entscheidung Transferable vs. SharedArrayBuffer (E11)
 - [ ] [spec/coordinates.md](./spec/coordinates.md) als Arbeitsgrundlage reviewed
@@ -23,9 +23,11 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 ### Spikes (je 2–5 Tage, mit Abbruchkriterien)
 
 **S1 – Koordinaten & Kamera** (zuerst, billigster)
-- [ ] Kugel 1 km als Heightfield (**ohne Voxel**) + Läufer mit radialer Gravitation
-- [ ] Bestanden: stabile Bewegung/Kamera, 60 fps, kein Jitter
+- [x] Kugel 1 km als Heightfield (**ohne Voxel**) + Läufer mit radialer Gravitation
+- [x] Bestanden: stabile Bewegung/Kamera, 60 fps, kein Jitter
 - [ ] Bei Scheitern: Koordinatenmodell überarbeiten, bevor irgendetwas anderes gebaut wird
+
+> Stand 2026-12-20: **S1 bestanden.** Browser-Check durch User: Position ändert sich beim Laufen (~52 m vom Spawn), Maus-Lock/yaw/pitch reagieren, HUD FPS 60, „am Boden“, kein Jitter und keine Ruckler berichtet; Sichtprüfung mit Landmarks (Felsen, Leuchtstange, Landepad). Headless: 13 Vitest-Tests grün (u. a. Bewegungs-, Sprung- und Nahtfreiheits-Tests), Typecheck + Build grün. Gefundener und behobener Bug: Ground-Snap-Toleranz bergab (Schweben/Springen blockiert).
 
 **S2 – Cube-Sphere-Voxel** (Make-or-Break)
 - [ ] Voxel-Chunks auf allen 6 Würfelflächen, editierbar
