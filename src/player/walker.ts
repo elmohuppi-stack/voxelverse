@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundRadius, type Terrain } from '../world/terrain';
+import type { Vec3 } from '../core/coordinates';
 
 export interface WalkerInput {
   forward: boolean;
@@ -39,12 +39,12 @@ export class Walker {
   private readonly tmp = new THREE.Vector3();
 
   constructor(
-    private readonly terrain: Terrain,
+    private readonly groundRadiusAt: (dir: Vec3) => number,
     readonly planetRadius: number,
     spawnDir: THREE.Vector3,
   ) {
     const dir = spawnDir.clone().normalize();
-    this.position.copy(dir).multiplyScalar(groundRadius(dir, terrain, planetRadius) + 0.5);
+    this.position.copy(dir).multiplyScalar(this.groundRadiusAt(dir) + 0.5);
   }
 
   look(dx: number, dy: number, sensitivity: number): void {
@@ -89,7 +89,7 @@ export class Walker {
     // Radiale Kollision gegen die Terrain-Funktion.
     const r = this.position.length();
     this.up.copy(this.position).normalize();
-    const groundR = groundRadius(this.up, this.terrain, this.planetRadius);
+    const groundR = this.groundRadiusAt(this.up);
     const vRad = this.velocity.dot(this.up);
     // Ground-Snap mit Toleranz: bergab fällt der Boden pro Substep schneller,
     // als die Gravitation zieht – ohne Toleranz schwebt der Läufer und kann nicht springen.
@@ -121,6 +121,6 @@ export class Walker {
 
   get altitude(): number {
     const dir = this.position.clone().normalize();
-    return this.position.length() - groundRadius(dir, this.terrain, this.planetRadius);
+    return this.position.length() - this.groundRadiusAt(dir);
   }
 }

@@ -1,0 +1,132 @@
+import type { Vec3 } from '../core/coordinates';
+import { scale } from '../core/coordinates';
+import type { Terrain } from '../world/terrain';
+import {
+  CHUNK,
+  DEPTH,
+  cellAt,
+  columnDir,
+  createFaceGrid,
+  buildEdgeMaps,
+  neighborCell,
+  type EdgeMap,
+  type FaceGrid,
+} from './faceGrid';
+import type { FaceId } from '../core/coordinates';
+
+export const AIR = 0;
+export const GRASS = 1;
+export const STONE = 2;
+
+export const WORLDGEN_VERSION = 1;
+
+export interface ChunkCoord {
+  face: FaceId;
+  cx: number;
+  cy: number;
+  cz: number;
+}
+
+export function chunkKey(c: ChunkCoord): string {
+  return `${c.face}:${c.cx}:${c.cy}:${c.cz}`;
+}
+
+export class VoxelWorld {
+  readonly grid: FaceGrid;
+  readonly edits = new Map<string, number>();
+  private readonly maps: Map<string, EdgeMap>;
+  private readonly surfaceCache = new Map<string, number>();
+
+  constructor(
+    radius: number,
+    readonly terrain: Terrain,
+  ) {
+    this.grid = createFaceGrid(radius);
+    this.maps = buildEdgeMaps(this.grid);
+  }
+
+  private key(face: FaceId, i: number, j: number, k: number): string {
+    return `${face}:${i}:${j}:${k}`;
+  }
+
+  surfaceK(face: FaceId, i: number, j: number): number {
+    const ck = `${face}:${i}:${j}`;
+    let s = this.surfaceCache.get(ck);
+    if (s === undefined) {
+      s = Math.round(this.terrain.heightAt(columnDir(this.grid, face, i, j)));
+      this.surfaceCache.set(ck, s);
+    }
+    return s;
+  }
+
+  normalizeCell(face: FaceId, i: number, j: number): { face: FaceId; i: number; j: number } {
+    if (i >= 0 && i < this.grid.size && j >= 0 && j < this.grid.size) return { face, i, j };
+    const di = i < 0 ? -1 : i >= this.grid.size ? 1 : 0;
+    const dj = j < 0 ? -1 : j >= this.grid.size ? 1 : 0;
+    return neighborCell(this.grid, this.maps, face, i - di, j - dj, di, dj);
+  }
+
+  getBlock(face: FaceId, i: number, j: number, k: number): number {
+    if (i < 0 || i >= this.grid.size || j < 0 || j >= this.grid.size) {
+      const n = this.normalizeCell(face, i, j);
+      return this.getBlock(n.face, n.i, n.j, k);
+    }
+    const edit = this.edits.get(this.key(face, i, j, k));
+    if (edit !== undefined) return edit;
+    const s = this.surfaceK(face, i, j);
+    if (k === s) return GRASS;
+    if (k < s && k >= s - DEPTH) return STONE;
+    return AIR;
+  }
+
+  setBlock(face: FaceId, i: number, j: number, k: number, id: number): void {
+    this.edits.set(this.key(face, i, j, k), id);
+  }
+
+  /** Oberster solider Block einer Säule inkl. Edits; -Infinity wenn keine. */
+  topK(face: FaceId, i: number, j: number): number {
+    const s = this.surfaceK(face, i, j);
+    for (let k = s + 12; k >= s - DEPTH; k--) {
+      if (this.getBlock(face, i, j, k) !== AIR) return k;
+    }
+    return s - DEPTH - 1;
+  }
+
+  groundRadiusAt(dir: Vec3): number {
+    const c = cellAt(this.grid, scale(dir, this.grid.radius + 40));
+    return this.grid.radius + this.topK(c.face, c.i, c.j) + 1;
+  }
+
+  chunkOf(face: FaceId, i: number, j: number, k: number): ChunkCoord {
+    return {
+      face,
+      cx: Math.floor(i / CHUNK),
+      cy: Math.floor(j / CHUNK),
+      cz: Math.floor(k / CHUNK),
+    };
+  }
+
+  serialize(): string {
+    return JSON.stringify({
+      seed: this.terrain.seed,
+      worldgenVersion: WORLDGEN_VERSION,
+      edits: [...this.edits.entries()],
+    });
+  }
+
+  loadEdits(json: string): boolean {
+    try {
+      const data = JSON.parse(json) as {
+        seed: number;
+        worldgenVersion: number;
+        edits: [string, number][];
+      };
+      if (data.seed !== this.terrain.seed || data.worldgenVersion !== WORLDGEN_VERSION) return false;
+      this.edits.clear();
+      for (const [k, v] of data.edits) this.edits.set(k, v);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

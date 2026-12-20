@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createTerrain } from '../world/terrain';
+import { createTerrain, groundRadius } from '../world/terrain';
 import { Walker, type WalkerInput } from './walker';
+
+const groundOf = (terrain: ReturnType<typeof createTerrain>) => (dir: { x: number; y: number; z: number }) =>
+  groundRadius(dir, terrain, 1000);
 
 const NO_INPUT: WalkerInput = {
   forward: false,
@@ -20,7 +23,7 @@ function simulate(walker: Walker, seconds: number, input: WalkerInput): void {
 describe('Walker (S1 Bewegungs-Mathematik)', () => {
   it('läuft bei Vorwärts-Input tangential über die Kugel und bleibt am Boden', () => {
     const terrain = createTerrain(7);
-    const walker = new Walker(terrain, 1000, new THREE.Vector3(0.2, 1, 0.1));
+    const walker = new Walker(groundOf(terrain), 1000, new THREE.Vector3(0.2, 1, 0.1));
     simulate(walker, 0.5, NO_INPUT); // einschwingen
     const start = walker.position.clone();
     simulate(walker, 2, { ...NO_INPUT, forward: true });
@@ -32,7 +35,7 @@ describe('Walker (S1 Bewegungs-Mathematik)', () => {
 
   it('springt und landet wieder', () => {
     const terrain = createTerrain(7);
-    const walker = new Walker(terrain, 1000, new THREE.Vector3(0.2, 1, 0.1));
+    const walker = new Walker(groundOf(terrain), 1000, new THREE.Vector3(0.2, 1, 0.1));
     simulate(walker, 0.5, NO_INPUT);
     simulate(walker, 1 / 120, { ...NO_INPUT, jump: true });
     simulate(walker, 0.3, NO_INPUT);
@@ -43,7 +46,7 @@ describe('Walker (S1 Bewegungs-Mathematik)', () => {
 
   it('ohne Input bleibt die Position stehen', () => {
     const terrain = createTerrain(7);
-    const walker = new Walker(terrain, 1000, new THREE.Vector3(0.2, 1, 0.1));
+    const walker = new Walker(groundOf(terrain), 1000, new THREE.Vector3(0.2, 1, 0.1));
     simulate(walker, 0.5, NO_INPUT);
     const start = walker.position.clone();
     simulate(walker, 1, NO_INPUT);
@@ -52,7 +55,7 @@ describe('Walker (S1 Bewegungs-Mathematik)', () => {
 
   it('Mausblick ändert yaw/pitch', () => {
     const terrain = createTerrain(7);
-    const walker = new Walker(terrain, 1000, new THREE.Vector3(0.2, 1, 0.1));
+    const walker = new Walker(groundOf(terrain), 1000, new THREE.Vector3(0.2, 1, 0.1));
     walker.look(100, 50, 0.0022);
     expect(walker.yaw).toBeCloseTo(-0.22, 10);
     expect(walker.pitch).toBeCloseTo(-0.11, 10);

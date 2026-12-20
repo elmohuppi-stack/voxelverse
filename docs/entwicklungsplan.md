@@ -30,10 +30,12 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 > Stand 2026-12-20: **S1 bestanden.** Browser-Check durch User: Position ändert sich beim Laufen (~52 m vom Spawn), Maus-Lock/yaw/pitch reagieren, HUD FPS 60, „am Boden“, kein Jitter und keine Ruckler berichtet; Sichtprüfung mit Landmarks (Felsen, Leuchtstange, Landepad). Headless: 13 Vitest-Tests grün (u. a. Bewegungs-, Sprung- und Nahtfreiheits-Tests), Typecheck + Build grün. Gefundener und behobener Bug: Ground-Snap-Toleranz bergab (Schweben/Springen blockiert).
 
 **S2 – Cube-Sphere-Voxel** (Make-or-Break)
-- [ ] Voxel-Chunks auf allen 6 Würfelflächen, editierbar
-- [ ] Rotationstabellen für Kanten-/Ecken-Adjazenz + Vitest-Tests
+- [x] Voxel-Chunks auf allen 6 Würfelflächen, editierbar
+- [x] Rotationstabellen für Kanten-/Ecken-Adjazenz + Vitest-Tests
 - [ ] Bestanden: 0 Cracks an allen 12 Kanten + 8 Ecken, Edit bleibt erhalten
 - [ ] Bei Scheitern: Chunkgröße/Radius reduzieren, LOD-Stufen vereinfachen; bei grundlegendem Scheitern Darstellungsmodell ändern – nicht das Projekt
+
+> Stand 2026-12-20: Implementierung fertig (Voxel-Welt mit Edit-Overlay, Chunk-Streaming um den Spieler, Culled Meshing mit Warp auf die Kugel, Mining LMB / Bauen RMB, Reload-Persistenz via localStorage mit Seed + worldgenVersion). Headless: 22 Tests grün, u. a. Kanten-Involution, Warp-Identität an allen 12 Kanten + 8 Ecken, Save-Roundtrip; Typecheck + Build grün. Drei echte Bugs per Test gefunden und gefixt (Edge-Map ohne Kantenschritt; fixe/freie Achse je Face-Paar; Rückrichtung an Ecken). Browser-Check User: Mining/Building bestätigt (Edits 4→11→13, 60 fps, am Boden). Bekannte S2-Grenze: Voxel↔Heightfield-Patch-Naht als Treppenstufe/Karomuster sichtbar → Stitching in Phase 1. **Offen für Bestanden:** `http://localhost:5173/?edge=1` (Spawn 15 m vor Würfelkante) → über die Kante laufen (Face-Anzeige im HUD wechselt), keine Spalten/Risse an der Naht; LMB abbauen, RMB setzen, Seite neu laden → Edits noch da.
 
 **S3 – Streaming**
 - [ ] Worker generiert Chunks; Durchsatz gemessen
@@ -53,6 +55,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 ## Phase 1 – Begehbarer, veränderbarer Voxel-Planet
 
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts)
+- [ ] Naht Voxel-Patch ↔ Heightfield schließen (Skirts/Stitching; in S2 sichtbar als Treppenstufe/Karomuster an der Patch-Grenze)
 - [ ] Radiale Gravitation, Spielerbewegung auf der Kugel
 - [ ] Mining: Blöcke abbauen
 - [ ] Building: Blöcke platzieren

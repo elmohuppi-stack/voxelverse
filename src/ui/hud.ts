@@ -24,6 +24,7 @@ export class Hud {
     radius: number,
     input: WalkerInput,
     locked: boolean,
+    stats: { chunks: number; edits: number },
   ): void {
     this.acc += dt;
     this.frames++;
@@ -43,6 +44,7 @@ export class Hud {
       `Seed ${seed}  ·  Radius ${radius} m`,
       `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${walker.yaw.toFixed(2)}  pitch ${walker.pitch.toFixed(2)}`,
       `Tasten  ${keys}`,
+      `Chunks ${stats.chunks}  ·  Edits ${stats.edits}`,
     ].join('\n');
   }
 }
