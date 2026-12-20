@@ -6,7 +6,7 @@ import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
 import { VoxelWorld, STONE, AIR } from './voxel/world';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
-import { createBackend } from './voxel/chunkBackend';
+import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
@@ -15,6 +15,10 @@ import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 
 const SAVE_KEY = 'voxelverse-s2-v1';
+
+// Radius, in dem die Heightfield-Maske Minen-Löcher freilegt. Darüber hinaus
+// verdeckt die Voxel-Oberfläche das Heightfield von selbst (sie liegt höher).
+const MINING_MASK_M = 64;
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
@@ -48,7 +52,7 @@ const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 50
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
 sun.position.set(3000, 4000, 2000);
 scene.add(sun);
-scene.add(new THREE.HemisphereLight(0xbdd7ff, 0x3d4a35, 0.9));
+scene.add(new THREE.HemisphereLight(0xbdd7ff, 0x3d4a35, 1.1));
 
 // ?edge=1 spawnt 15 m vor einer Würfelkante, um den Naht-Check abzukürzen.
 const edgeDir = faceUVToDir(2, 0.985, 0);
@@ -66,7 +70,12 @@ const originVec = new THREE.Vector3();
 
 const planet = buildPlanet(terrain, radius, segments);
 worldRoot.add(planet.group);
-worldRoot.add(buildLandmarks(terrain, radius, spawnDir, seed));
+const landmarks = buildLandmarks(terrain, radius, spawnDir, seed, (dir) =>
+  world.groundRadiusAt(dir),
+);
+worldRoot.add(landmarks.group);
+const spawnDirN = spawnDir.clone().normalize();
+const spawnGround = spawnDirN.clone().multiplyScalar(world.groundRadiusAt(spawnDirN));
 
 const blockMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true,
@@ -74,7 +83,9 @@ const blockMaterial = new THREE.MeshStandardMaterial({
   metalness: 0,
   map: createBlockAtlas(),
 });
-const manager = new ChunkManager(world, world.grid, worldRoot, createBackend(seed, radius), blockMaterial);
+// ?sync=1: synchrone Chunk-Generierung statt Worker (Headless-Checks/Debug).
+const backend = params.has('sync') ? new SyncBackend(seed, radius) : createBackend(seed, radius);
+const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir);
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
 const hud = new Hud(document.getElementById('hud')!);
@@ -325,16 +336,28 @@ renderer.setAnimationLoop(() => {
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
   // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
   const dir = active.position.clone().normalize();
-  const maskCenter = frame.toRender(dir.multiplyScalar(world.groundRadiusAt(dir)));
-  planet.updateMask(maskCenter, VIEW_RADIUS_M);
+  const groundPoint = dir.multiplyScalar(world.groundRadiusAt(dir));
+  const maskCenter = frame.toRender(groundPoint);
+  // Maske nur so groß wie die lückenlose Voxel-Abdeckung, sonst Loch bis zum Himmel.
+  // Maske nur im Nahbereich (Mining-Reichweite): dort müssen Minen-Löcher das
+  // Heightfield freilegen. Weiter außen liegt das Heightfield immer UNTER der
+  // Voxel-Oberfläche und wird von ihr verdeckt; fehlt ein Voxel-Chunk, zeigt es
+  // Boden statt Himmel (kein Sky-Loch). Volle 200-m-Maske legte sonst Himmel frei.
+  const maskRadius = params.has('nomask')
+    ? 0
+    : Math.min(MINING_MASK_M, manager.coveredRadius);
+  planet.updateMask(maskCenter, maskRadius);
+  // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
+  // Voxel-Nahbereich den Spawn erreicht; sonst auf dem Heightfield stehen lassen.
+  landmarks.rocks.visible = manager.coveredRadius <= groundPoint.distanceTo(spawnGround);
 
   // Depth-Präzision (S4): Near-Plane mit der Höhe skalieren – mit near 0.1
   // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
   camera.near = Math.max(0.1, alt * 0.02);
   camera.updateProjectionMatrix();
   const fogScale = 1 + alt / 50;
-  fog.near = 120 * fogScale;
-  fog.far = 205 * fogScale;
+  fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
+  fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
 
   const ms = manager.stats();
   hud.update(
@@ -360,6 +383,7 @@ renderer.setAnimationLoop(() => {
       genMaxMs: ms.genMaxMs,
       builtPerSec: ms.builtPerSec,
       viewRadius: VIEW_RADIUS_M,
+      maskRadius,
     },
     { mode, approach: flight.approach, originDist, rebases: frame.rebases, near: camera.near },
   );

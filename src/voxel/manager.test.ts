@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createTerrain } from '../world/terrain';
-import { ChunkManager } from './manager';
+import { ChunkManager, VIEW_RADIUS_M } from './manager';
 import type { ChunkBackend } from './chunkBackend';
 import type { ChunkResponse } from './chunkProtocol';
 import type { ChunkMeshData } from './meshData';
-import { columnDir } from './faceGrid';
+import { CHUNK, columnDir } from './faceGrid';
 import { chunkKey, VoxelWorld, type ChunkCoord } from './world';
 import { scale, type Vec3 } from '../core/coordinates';
 
@@ -180,6 +180,34 @@ describe('ChunkManager (Worker-Streaming)', () => {
     manager.update(pos);
     const again = backend.requests.filter((r) => chunkKey(r.coord) === key);
     expect(again.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Masken-Radius bleibt hinter der geladenen Voxel-Abdeckung (kein Sky-Loch)', () => {
+    const { manager, backend, world, pos } = setup();
+    manager.update(pos);
+    expect(manager.coveredRadius).toBe(0); // noch nichts geladen → Maske zu
+
+    const first = backend.requests[0];
+    backend.respond(first.id, first.coord, fakeMesh());
+    manager.update(pos);
+    expect(manager.coveredRadius).toBeLessThan(VIEW_RADIUS_M);
+
+    let responded = 0;
+    for (let round = 0; round < 200; round++) {
+      const pending = backend.requests.slice(responded);
+      responded = backend.requests.length;
+      for (const r of pending) {
+        // Luft-Chunks über der Oberfläche liefern null (empty) – auch sie müssen
+        // die Maske wachsen lassen, sonst bleibt sie dauerhaft stehen.
+        const s = world.surfaceK(r.coord.face, r.coord.cx * CHUNK + 16, r.coord.cy * CHUNK + 16);
+        const air = r.coord.cz > Math.floor(s / CHUNK);
+        backend.respond(r.id, r.coord, air ? null : fakeMesh());
+      }
+      manager.update(pos);
+    }
+    // Upload-Budget (3/Frame) leeren, damit alle Inbox-Ergebnisse zu Meshes werden.
+    for (let i = 0; i < 400; i++) manager.update(pos);
+    expect(manager.coveredRadius).toBeGreaterThanOrEqual(VIEW_RADIUS_M);
   });
 
   it('streamt Nachbar-Face-Chunks, wenn der Spieler nahe der Kante steht', () => {

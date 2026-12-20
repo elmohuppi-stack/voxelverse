@@ -13,6 +13,42 @@ function groundJitter(x: number, y: number, z: number): number {
   return 0.9 + 0.2 * (s - Math.floor(s));
 }
 
+/**
+ * Analytische Normale aus dem Terrain-Gradienten (nur von dir abhängig).
+ * computeVertexNormals wäre pro Face einseitig → sichtbare Lighting-Naht an
+ * den 12 Cube-Sphere-Kanten.
+ */
+function terrainNormal(
+  dir: { x: number; y: number; z: number },
+  terrain: Terrain,
+  radius: number,
+  out: THREE.Vector3,
+): void {
+  const d = TMP_E.set(dir.x, dir.y, dir.z);
+  const ref = Math.abs(d.y) < 0.99 ? UP : RIGHT;
+  const t1 = TMP_A.crossVectors(d, ref).normalize();
+  const t2 = TMP_B.crossVectors(d, t1).normalize();
+  const eps = 1e-3;
+  const h = terrain.heightAt(d);
+  const dh1 =
+    (terrain.heightAt(TMP_C.copy(d).addScaledVector(t1, eps).normalize()) -
+      terrain.heightAt(TMP_D.copy(d).addScaledVector(t1, -eps).normalize())) /
+    (2 * eps);
+  const dh2 =
+    (terrain.heightAt(TMP_C.copy(d).addScaledVector(t2, eps).normalize()) -
+      terrain.heightAt(TMP_D.copy(d).addScaledVector(t2, -eps).normalize())) /
+    (2 * eps);
+  out.copy(d).multiplyScalar(radius + h).addScaledVector(t1, -dh1).addScaledVector(t2, -dh2).normalize();
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const RIGHT = new THREE.Vector3(1, 0, 0);
+const TMP_A = new THREE.Vector3();
+const TMP_B = new THREE.Vector3();
+const TMP_C = new THREE.Vector3();
+const TMP_D = new THREE.Vector3();
+const TMP_E = new THREE.Vector3();
+
 function heightColor(h: number, out: THREE.Color): void {
   if (h < 8) out.copy(COLOR_LOW).lerp(COLOR_MID, Math.max(0, h / 8) * 0.4);
   else if (h < 30) out.copy(COLOR_LOW).lerp(COLOR_MID, 0.4 + ((h - 8) / 22) * 0.6);
@@ -72,7 +108,9 @@ export function buildPlanet(
     const n = segments + 1;
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 3);
+    const normals = new Float32Array(n * n * 3);
     const indices: number[] = [];
+    const nrm = new THREE.Vector3();
 
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -90,6 +128,10 @@ export function buildPlanet(
         colors[idx * 3] = color.r;
         colors[idx * 3 + 1] = color.g;
         colors[idx * 3 + 2] = color.b;
+        terrainNormal(dir, terrain, planetRadius, nrm);
+        normals[idx * 3] = nrm.x;
+        normals[idx * 3 + 1] = nrm.y;
+        normals[idx * 3 + 2] = nrm.z;
       }
     }
 
@@ -106,8 +148,8 @@ export function buildPlanet(
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geometry.setIndex(indices);
-    geometry.computeVertexNormals();
     group.add(new THREE.Mesh(geometry, material));
   }
 

@@ -6,12 +6,20 @@ import { groundRadius, type Terrain } from './terrain';
  * S1-Sichtprüfung: Orientierungspunkte um den Spawn, damit Bewegung
  * auf der sonst merkmalslosen Heightfield-Fläche sichtbar wird.
  */
+export interface LandmarkHandle {
+  group: THREE.Group;
+  /** Felsen nur zeigen, solange sie nicht im Voxel-Nahbereich begraben wären. */
+  rocks: THREE.InstancedMesh;
+}
+
 export function buildLandmarks(
   terrain: Terrain,
   planetRadius: number,
   spawnDir: THREE.Vector3,
   seed: number,
-): THREE.Group {
+  /** Voxel-Oberfläche (planet-lokal); Pad/Beacon sollen auf Blöcken sitzen, nicht im Heightfield. */
+  groundAt: (dir: THREE.Vector3) => number,
+): LandmarkHandle {
   const group = new THREE.Group();
   const rng = mulberry32(seed ^ 0x51ab);
   const up = spawnDir.clone().normalize();
@@ -23,7 +31,7 @@ export function buildLandmarks(
     up.clone().addScaledVector(east, a / planetRadius).addScaledVector(north, b / planetRadius).normalize();
 
   const place = (obj: THREE.Object3D, dir: THREE.Vector3, lift: number): void => {
-    obj.position.copy(dir).multiplyScalar(groundRadius(dir, terrain, planetRadius) + lift);
+    obj.position.copy(dir).multiplyScalar(groundAt(dir) + lift);
     obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   };
 
@@ -60,5 +68,5 @@ export function buildLandmarks(
   place(pad, up, 0.15);
   group.add(pad);
 
-  return group;
+  return { group, rocks };
 }

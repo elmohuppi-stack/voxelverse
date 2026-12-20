@@ -11,7 +11,9 @@ export const TILE_DIRT = 2;
 export const TILE_STONE = 3;
 
 // Mildes Face-Shading (Minecraft-Anmutung): oben hell, Seiten mittel, unten dunkel.
-const SHADE = [0.78, 0.78, 0.88, 0.88, 1.0, 0.6];
+// Seiten bewusst nah an oben: dunkle Riser lesen sich aus der Höhe sonst als
+// schwarze Höhenlinien auf dem Gras.
+const SHADE = [0.88, 0.88, 0.94, 0.94, 1.0, 0.72];
 
 function tileFor(id: number, f: number): number {
   if (id === GRASS) return f === 4 ? TILE_GRASS_TOP : f === 5 ? TILE_DIRT : TILE_GRASS_SIDE;

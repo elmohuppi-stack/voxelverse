@@ -37,6 +37,16 @@ export interface ManagerStats {
   genAvgMs: number;
   genMaxMs: number;
   builtPerSec: number;
+  coveredRadius: number;
+}
+
+interface SurfaceColumn {
+  face: FaceId;
+  cx: number;
+  cy: number;
+  dist: number;
+  czMin: number;
+  czMax: number;
 }
 
 /**
@@ -61,6 +71,9 @@ export class ChunkManager {
   private sortDirty = false;
   private genSamples: number[] = [];
   private builtTimes: number[] = [];
+  private surfaceCols: SurfaceColumn[] = [];
+  private covered = 0;
+  private colRange = new Map<string, { sMin: number; sMax: number }>();
 
   constructor(
     private readonly world: VoxelWorld,
@@ -85,6 +98,7 @@ export class ChunkManager {
 
     this.wanted = new Set<string>();
     this.distByKey = new Map<string, number>();
+    this.surfaceCols = [];
     this.addDisc(c.face, u, v, reach, 0);
 
     const edgeDist = (di: number, dj: number): number =>
@@ -150,6 +164,33 @@ export class ChunkManager {
     }
 
     this.applyInbox();
+    this.covered = this.computeCoveredRadius();
+  }
+
+  /**
+   * Radius, bis zu dem die Oberfläche lückenlos mit Voxel-Meshes abgedeckt ist.
+   * Die Heightfield-Maske darf nie größer sein, sonst entsteht ein Loch bis zum
+   * Himmel, solange Chunks noch streamen (S3/S4-Nachzug).
+   */
+  private computeCoveredRadius(): number {
+    let nearest = Infinity;
+    for (const col of this.surfaceCols) {
+      if (col.dist - CHUNK >= nearest) continue;
+      for (let cz = col.czMin; cz <= col.czMax; cz++) {
+        const key = chunkKey({ face: col.face, cx: col.cx, cy: col.cy, cz });
+        // Luft-Chunks (empty) sind ein gültiges Ergebnis und decken ab – sonst
+        // bleibt die Maske dauerhaft klein und Heightfield scheint durch Minen-Löcher.
+        if (!this.meshes.has(key) && !this.empty.has(key)) {
+          nearest = Math.min(nearest, col.dist);
+          break;
+        }
+      }
+    }
+    return nearest === Infinity ? Infinity : Math.max(0, nearest - CHUNK);
+  }
+
+  get coveredRadius(): number {
+    return this.covered;
   }
 
   /** Chunk des Cells + alle angrenzenden Chunks neu meshen (Edit an Grenzen). */
@@ -197,6 +238,7 @@ export class ChunkManager {
       genAvgMs: avg,
       genMaxMs: max,
       builtPerSec: this.builtTimes.length,
+      coveredRadius: this.covered,
     };
   }
 
@@ -259,8 +301,15 @@ export class ChunkManager {
     return { face: f as FaceId, cx, cy, cz };
   }
 
-  /** Chunk-Säule (cx, cy) mit vertikalem Bereich aus der Terrainhöhe der Säule. */
-  private addColumn(face: FaceId, cx: number, cy: number, dist: number): void {
+  /**
+   * Vertikaler Terrainbereich einer Säule über ALLE Cells (cached). Nur die 4
+   * Ecken zu sampeln verfehlt Täler/Kuppen im Inneren: deren Surface-Chunk läge
+   * dann außerhalb des angeforderten Bereichs → Loch in der Oberfläche.
+   */
+  private columnRange(face: FaceId, cx: number, cy: number): { sMin: number; sMax: number } {
+    const ck = `${face}:${cx}:${cy}`;
+    const hit = this.colRange.get(ck);
+    if (hit) return hit;
     const size = this.g.size;
     const i0 = Math.max(0, cx * CHUNK);
     const j0 = Math.max(0, cy * CHUNK);
@@ -268,18 +317,31 @@ export class ChunkManager {
     const j1 = Math.min(size - 1, j0 + CHUNK - 1);
     let sMin = Infinity;
     let sMax = -Infinity;
-    for (const [si, sj] of [
-      [i0, j0],
-      [i1, j0],
-      [i0, j1],
-      [i1, j1],
-    ]) {
-      const s = this.world.surfaceK(face, si, sj);
-      sMin = Math.min(sMin, s);
-      sMax = Math.max(sMax, s);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const s = this.world.surfaceK(face, i, j);
+        if (s < sMin) sMin = s;
+        if (s > sMax) sMax = s;
+      }
     }
+    const range = { sMin, sMax };
+    this.colRange.set(ck, range);
+    return range;
+  }
+
+  /** Chunk-Säule (cx, cy) mit vertikalem Bereich aus der Terrainhöhe der Säule. */
+  private addColumn(face: FaceId, cx: number, cy: number, dist: number): void {
+    const { sMin, sMax } = this.columnRange(face, cx, cy);
     const czMin = Math.floor((sMin - DEPTH - SURFACE_MARGIN) / CHUNK);
     const czMax = Math.floor((sMax + BUILD_HEADROOM + SURFACE_MARGIN) / CHUNK);
+    this.surfaceCols.push({
+      face,
+      cx,
+      cy,
+      dist,
+      czMin: Math.floor((sMin - SURFACE_MARGIN) / CHUNK),
+      czMax: Math.floor((sMax + SURFACE_MARGIN) / CHUNK),
+    });
     for (let cz = czMin; cz <= czMax; cz++) {
       const key = chunkKey({ face, cx, cy, cz });
       this.wanted.add(key);
