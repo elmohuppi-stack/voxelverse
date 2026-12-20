@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../core/coordinates';
+import { initEast, radialBasis } from './radialBasis';
 
 export interface WalkerInput {
   forward: boolean;
@@ -15,7 +16,7 @@ const WALK_SPEED = 6;
 const SPRINT_SPEED = 10;
 const ACCEL = 40;
 const JUMP_SPEED = 7;
-const EYE_HEIGHT = 1.7;
+export const EYE_HEIGHT = 1.7;
 const MAX_PITCH = Math.PI / 2 - 0.02;
 
 /**
@@ -45,6 +46,7 @@ export class Walker {
   ) {
     const dir = spawnDir.clone().normalize();
     this.position.copy(dir).multiplyScalar(this.groundRadiusAt(dir) + 0.5);
+    initEast(this.position, this.east);
   }
 
   look(dx: number, dy: number, sensitivity: number): void {
@@ -54,12 +56,7 @@ export class Walker {
 
   /** Ein Substep; dt klein halten (≤ 1/120), Hauptloop teilt auf. */
   update(dt: number, input: WalkerInput): void {
-    this.up.copy(this.position).normalize();
-
-    // Stabile Tangentialbasis, auch an den Polen.
-    const ref = Math.abs(this.up.y) < 0.99 ? this.tmp.set(0, 1, 0) : this.tmp.set(1, 0, 0);
-    this.east.crossVectors(this.up, ref).normalize();
-    this.north.crossVectors(this.east, this.up).normalize();
+    radialBasis(this.position, this.east, this.up, this.north);
     this.forward.copy(this.north).applyAxisAngle(this.up, this.yaw);
     this.right.crossVectors(this.forward, this.up).normalize();
 
@@ -103,10 +100,7 @@ export class Walker {
   }
 
   applyToCamera(camera: THREE.PerspectiveCamera): void {
-    this.up.copy(this.position).normalize();
-    const ref = Math.abs(this.up.y) < 0.99 ? this.tmp.set(0, 1, 0) : this.tmp.set(1, 0, 0);
-    this.east.crossVectors(this.up, ref).normalize();
-    this.north.crossVectors(this.east, this.up).normalize();
+    radialBasis(this.position, this.east, this.up, this.north);
     this.forward.copy(this.north).applyAxisAngle(this.up, this.yaw);
     this.right.crossVectors(this.forward, this.up).normalize();
 

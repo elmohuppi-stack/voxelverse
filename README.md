@@ -34,11 +34,11 @@ Start im Orbit eines prozeduralen Planeten (1 km Radius) → Landung ohne Ladebi
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173/  (Parameter: ?seed=…&radius=…&res=…)
+npm run dev      # http://localhost:5173/  (Parameter: ?seed=…&radius=…&res=…&orbit=1&rebase=…)
 npm test         # Vitest
 npm run build    # Typecheck + Produktions-Build
 ```
 
 ## Status und nächster Schritt
 
-Phase 0 läuft: Grundgerüst (Vite + TypeScript strict + Vitest + Debug-HUD) steht, **Spike S1 ist implementiert** (Heightfield-Kugel + Läufer mit radialer Gravitation) und wartet auf den Browser-Check. Danach: S2 (Cube-Sphere-Voxel), S3 (Streaming), S4 (Floating Origin). Fortschritt: [docs/entwicklungsplan.md](docs/entwicklungsplan.md).
+Phase 0: **S1, S3 und S4 sind bestanden** (Browser-Check). S4: Floating Origin mit Orbit 30 km → Landung, Origin-Rebasing, kamera-relativen Matrizen, Flugmodus (`F`/`?orbit=1`/`L`) und ESC-Menü. Offen: S2-Kanten-Check (`?edge=1`), danach Gate Phase 0 → 1. Fortschritt: [docs/entwicklungsplan.md](docs/entwicklungsplan.md).

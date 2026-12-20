@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { faceUVToDir, scale } from './core/coordinates';
+import { faceUVToDir } from './core/coordinates';
+import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
@@ -9,7 +10,9 @@ import { createBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
+import { Flight, type FlightInput } from './player/flight';
 import { Hud } from './ui/hud';
+import { Menu } from './ui/menu';
 
 const SAVE_KEY = 'voxelverse-s2-v1';
 
@@ -17,6 +20,11 @@ const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
 const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? 1000)));
 const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
+// S4: ?orbit=1 startet im Orbit (30 km), ?orbit=5000 mit eigener Höhe;
+// ?rebase=… überschreibt die Rebase-Schwelle (Spec-Richtwert 10 km, messen).
+const orbitParam = params.get('orbit');
+const orbitAlt = orbitParam !== null && Number(orbitParam) >= 100 ? Number(orbitParam) : 30000;
+const rebaseThreshold = Math.max(100, Number(params.get('rebase')) || REBASE_THRESHOLD_M);
 
 const terrain = createTerrain(seed);
 const world = new VoxelWorld(radius, terrain);
@@ -30,8 +38,10 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fb8de);
-// Fog-Ende knapp hinter dem Sichtradius (S3: 200 m), damit die Streaming-Grenze unsichtbar ist.
-scene.fog = new THREE.Fog(0x8fb8de, 120, 205);
+// Fog-Ende knapp hinter dem Sichtradius (S3: 200 m); skaliert mit der Höhe (S4),
+// damit der Planet im Orbit nicht komplett vernebelt wird.
+const fog = new THREE.Fog(0x8fb8de, 120, 205);
+scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 50000);
 
@@ -45,9 +55,18 @@ const edgeDir = faceUVToDir(2, 0.985, 0);
 const spawnDir = params.has('edge')
   ? new THREE.Vector3(edgeDir.x, edgeDir.y, edgeDir.z)
   : new THREE.Vector3(0.2, 1, 0.1);
+
+// S4: Floating Origin. Alles Planetennahe hängt an worldRoot; dessen Position
+// ist -origin, die Kamera wird um -origin verschoben → die GPU sieht nur
+// kamera-relative Koordinaten (E13). Spiel-Logik bleibt planet-lokal.
+const frame = new FloatingOrigin(rebaseThreshold);
+const worldRoot = new THREE.Group();
+scene.add(worldRoot);
+const originVec = new THREE.Vector3();
+
 const planet = buildPlanet(terrain, radius, segments);
-scene.add(planet.group);
-scene.add(buildLandmarks(terrain, radius, spawnDir, seed));
+worldRoot.add(planet.group);
+worldRoot.add(buildLandmarks(terrain, radius, spawnDir, seed));
 
 const blockMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true,
@@ -55,10 +74,25 @@ const blockMaterial = new THREE.MeshStandardMaterial({
   metalness: 0,
   map: createBlockAtlas(),
 });
-const manager = new ChunkManager(world, world.grid, scene, createBackend(seed, radius), blockMaterial);
+const manager = new ChunkManager(world, world.grid, worldRoot, createBackend(seed, radius), blockMaterial);
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir);
+const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
 const hud = new Hud(document.getElementById('hud')!);
+const menu = new Menu(document.getElementById('menu')!);
 const hint = document.getElementById('hint')!;
+let menuOpenedAt = 0;
+
+const HINT_WALK =
+  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · F Flug starten';
+const HINT_FLIGHT =
+  'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
+
+let mode: 'walk' | 'flight' = 'walk';
+if (params.has('orbit')) {
+  flight.startInOrbit(spawnDir, orbitAlt, walker.yaw);
+  mode = 'flight';
+}
+hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
 
 const input: WalkerInput = {
   forward: false,
@@ -67,6 +101,15 @@ const input: WalkerInput = {
   right: false,
   jump: false,
   sprint: false,
+};
+
+const flightInput: FlightInput = {
+  forward: false,
+  back: false,
+  left: false,
+  right: false,
+  up: false,
+  down: false,
 };
 
 const KEY_MAP: Record<string, keyof WalkerInput> = {
@@ -83,28 +126,113 @@ const KEY_MAP: Record<string, keyof WalkerInput> = {
   ShiftRight: 'sprint',
 };
 
+const FLIGHT_KEY_MAP: Record<string, keyof FlightInput> = {
+  KeyW: 'forward',
+  ArrowUp: 'forward',
+  KeyS: 'back',
+  ArrowDown: 'back',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+  Space: 'up',
+  ShiftLeft: 'down',
+  ShiftRight: 'down',
+};
+
+function clearInputs(): void {
+  for (const k of Object.keys(input) as (keyof WalkerInput)[]) input[k] = false;
+  for (const k of Object.keys(flightInput) as (keyof FlightInput)[]) flightInput[k] = false;
+}
+
+function setMode(next: 'walk' | 'flight'): void {
+  mode = next;
+  clearInputs();
+  hint.textContent = next === 'walk' ? HINT_WALK : HINT_FLIGHT;
+}
+
+function openMenu(): void {
+  const active = mode === 'walk' ? walker : flight;
+  const ms = manager.stats();
+  menu.show({
+    mode,
+    approach: flight.approach,
+    seed,
+    radius,
+    position: active.position,
+    altitude: active.altitude,
+    chunks: ms.loaded,
+    wanted: ms.wanted,
+    edits: world.edits.size,
+    rebases: frame.rebases,
+    originDist: frame.distanceTo(active.position),
+    near: camera.near,
+  });
+  menuOpenedAt = performance.now();
+  clearInputs();
+}
+
 addEventListener('keydown', (e) => {
-  const key = KEY_MAP[e.code];
-  if (key) {
-    input[key] = true;
+  if (e.code === 'Escape') {
+    // Guard: ESC beendet auch den Pointer-Lock; das darüber geöffnete Menü
+    // darf nicht vom selben Tastendruck sofort wieder geschlossen werden.
+    if (menu.isOpen) {
+      if (performance.now() - menuOpenedAt > 150) menu.hide();
+    } else if (document.pointerLockElement !== renderer.domElement) {
+      openMenu();
+    }
     e.preventDefault();
+    return;
+  }
+  if (menu.isOpen) return;
+  if (e.code === 'KeyF' && mode === 'walk') {
+    flight.takeoff(walker.position, walker.yaw, walker.pitch);
+    setMode('flight');
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyL' && mode === 'flight') {
+    flight.beginApproach(spawnDir);
+    e.preventDefault();
+    return;
+  }
+  if (mode === 'walk') {
+    const key = KEY_MAP[e.code];
+    if (key) {
+      input[key] = true;
+      e.preventDefault();
+    }
+  } else {
+    const key = FLIGHT_KEY_MAP[e.code];
+    if (key) {
+      flightInput[key] = true;
+      e.preventDefault();
+    }
   }
 });
 addEventListener('keyup', (e) => {
-  const key = KEY_MAP[e.code];
-  if (key) input[key] = false;
+  if (mode === 'walk') {
+    const key = KEY_MAP[e.code];
+    if (key) input[key] = false;
+  } else {
+    const key = FLIGHT_KEY_MAP[e.code];
+    if (key) flightInput[key] = false;
+  }
 });
 
 renderer.domElement.addEventListener('click', () => {
   renderer.domElement.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {
-  hint.classList.toggle('hidden', document.pointerLockElement === renderer.domElement);
+  const locked = document.pointerLockElement === renderer.domElement;
+  hint.classList.toggle('hidden', locked);
+  if (locked) menu.hide();
+  else if (!menu.isOpen) openMenu();
 });
 document.addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement === renderer.domElement) {
-    walker.look(e.movementX, e.movementY, 0.0022);
-  }
+  if (document.pointerLockElement !== renderer.domElement) return;
+  if (mode === 'walk') walker.look(e.movementX, e.movementY, 0.0022);
+  else flight.look(e.movementX, e.movementY, 0.0022);
 });
 
 const raycaster = new THREE.Raycaster();
@@ -123,6 +251,10 @@ function editTarget(place: boolean): void {
   if (!hit || !hit.face) return;
   const offset = place ? 0.5 : -0.5;
   const p = hit.point.clone().addScaledVector(hit.face.normal, offset);
+  // Trefferpunkt ist Render-Raum (origin-rebased) → zurück nach planet-lokal.
+  p.x += frame.origin.x;
+  p.y += frame.origin.y;
+  p.z += frame.origin.z;
   const cell = cellAt(world.grid, p);
   if (place) {
     // Nicht in den Spieler hinein bauen.
@@ -138,7 +270,7 @@ function editTarget(place: boolean): void {
 }
 
 document.addEventListener('mousedown', (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
+  if (document.pointerLockElement !== renderer.domElement || mode !== 'walk') return;
   if (e.button === 0) editTarget(false);
   if (e.button === 2) editTarget(true);
 });
@@ -155,22 +287,76 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
   const sub = dt / steps;
-  for (let i = 0; i < steps; i++) walker.update(sub, input);
-  walker.applyToCamera(camera);
-  manager.update(scale(walker.position, 1));
-  // Heightfield im Voxel-Nahbereich ausblenden (Masking), Radius < Voxel-Abdeckung.
-  planet.updateMask(walker.position, VIEW_RADIUS_M);
+  // ESC-Menü pausiert die Simulation; Streaming/Rendering laufen weiter.
+  if (!menu.isOpen) {
+    if (mode === 'walk') {
+      for (let i = 0; i < steps; i++) walker.update(sub, input);
+    } else {
+      for (let i = 0; i < steps; i++) flight.update(sub, flightInput);
+      if (flight.landed) {
+        flight.landingFeet(walker.position);
+        walker.velocity.set(0, 0, 0);
+        walker.yaw = flight.yaw;
+        walker.pitch = flight.pitch;
+        walker.onGround = true;
+        setMode('walk');
+      }
+    }
+  }
+  if (mode === 'walk') walker.applyToCamera(camera);
+  else flight.applyToCamera(camera);
+
+  // Floating Origin: Rebasing (CPU float64), dann alles in den Render-Raum
+  // verschieben. Kamera-Quaternion bleibt dabei unverändert (Translation).
+  frame.update(camera.position);
+  const originDist = frame.distanceTo(camera.position);
+  originVec.set(frame.origin.x, frame.origin.y, frame.origin.z);
+  worldRoot.position.copy(originVec).multiplyScalar(-1);
+  camera.position.sub(originVec);
+
+  const active = mode === 'walk' ? walker : flight;
+  const alt = active.altitude;
+  manager.update(active.position);
+  // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
+  // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
+  const dir = active.position.clone().normalize();
+  const maskCenter = frame.toRender(dir.multiplyScalar(world.groundRadiusAt(dir)));
+  planet.updateMask(maskCenter, VIEW_RADIUS_M);
+
+  // Depth-Präzision (S4): Near-Plane mit der Höhe skalieren – mit near 0.1
+  // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
+  camera.near = Math.max(0.1, alt * 0.02);
+  camera.updateProjectionMatrix();
+  const fogScale = 1 + alt / 50;
+  fog.near = 120 * fogScale;
+  fog.far = 205 * fogScale;
+
   const ms = manager.stats();
-  hud.update(dt, walker, seed, radius, input, document.pointerLockElement === renderer.domElement, {
-    chunks: ms.loaded,
-    wanted: ms.wanted,
-    edits: world.edits.size,
-    queued: ms.queued,
-    inFlight: ms.inFlight,
-    genAvgMs: ms.genAvgMs,
-    genMaxMs: ms.genMaxMs,
-    builtPerSec: ms.builtPerSec,
-    viewRadius: VIEW_RADIUS_M,
-  });
+  hud.update(
+    dt,
+    {
+      position: active.position,
+      altitude: alt,
+      onGround: mode === 'walk' ? walker.onGround : false,
+      yaw: active.yaw,
+      pitch: active.pitch,
+    },
+    seed,
+    radius,
+    mode === 'walk' ? input : flightInput,
+    document.pointerLockElement === renderer.domElement,
+    {
+      chunks: ms.loaded,
+      wanted: ms.wanted,
+      edits: world.edits.size,
+      queued: ms.queued,
+      inFlight: ms.inFlight,
+      genAvgMs: ms.genAvgMs,
+      genMaxMs: ms.genMaxMs,
+      builtPerSec: ms.builtPerSec,
+      viewRadius: VIEW_RADIUS_M,
+    },
+    { mode, approach: flight.approach, originDist, rebases: frame.rebases, near: camera.near },
+  );
   renderer.render(scene, camera);
 });

@@ -1,0 +1,194 @@
+import * as THREE from 'three';
+import type { Vec3 } from '../core/coordinates';
+import { EYE_HEIGHT } from './walker';
+import { initEast, radialBasis } from './radialBasis';
+
+export interface FlightInput {
+  forward: boolean;
+  back: boolean;
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+}
+
+const MIN_SPEED = 8;
+const MAX_SPEED = 2500;
+const SPEED_PER_ALT = 0.6;
+const RESPONSE = 3;
+const TAKEOFF_SPEED = 15;
+const APPROACH_CONVERGE = 2;
+const APPROACH_MIN_DESCENT = 2;
+const MAX_PITCH = Math.PI / 2 - 0.02;
+
+/**
+ * S4-Testvehikel für Orbit → Landung (kein Phase-2-Schiff): Arcade-Freiflug
+ * mit höhenabhängiger Geschwindigkeit plus deterministische Auto-Landung.
+ * Position planet-lokal auf Augenhöhe (Kamera); Rebasing betrifft nur das
+ * Rendering (FloatingOrigin), nie die Flugbahn.
+ *
+ * Die Auto-Landung konvergiert horizontal exponentiell gegen die Zielradiale
+ * und steigt dann rein radial ab. Exponentielle Konvergenz mit
+ * 1 - exp(-rate·dt) ist unabhängig von der Substep-Aufteilung → gleicher
+ * Landepunkt bei wiederholtem Anflug (DoD ≤ 1 Block).
+ */
+export class Flight {
+  readonly position = new THREE.Vector3();
+  readonly velocity = new THREE.Vector3();
+  yaw = 0;
+  pitch = 0;
+  approach = false;
+  landed = false;
+
+  private readonly targetDir = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  private readonly east = new THREE.Vector3();
+  private readonly north = new THREE.Vector3();
+  private readonly forward = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly wish = new THREE.Vector3();
+  private readonly lookDir = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
+  private readonly desired = new THREE.Vector3();
+
+  constructor(
+    private readonly groundRadiusAt: (dir: Vec3) => number,
+    readonly planetRadius: number,
+  ) {}
+
+  /** Start im Orbit: Augenhöhe über Grund + orbitAltitude, Blick nach unten. */
+  startInOrbit(dir: THREE.Vector3, orbitAltitude: number, yaw: number): void {
+    const d = this.tmp.copy(dir).normalize();
+    this.position.copy(d).multiplyScalar(this.groundRadiusAt(d) + orbitAltitude + EYE_HEIGHT);
+    this.velocity.set(0, 0, 0);
+    this.yaw = yaw;
+    this.pitch = -0.9;
+    this.approach = false;
+    this.landed = false;
+    initEast(this.position, this.east);
+  }
+
+  takeoff(feetPos: THREE.Vector3, yaw: number, pitch: number): void {
+    this.up.copy(feetPos).normalize();
+    this.position.copy(feetPos).addScaledVector(this.up, EYE_HEIGHT);
+    this.velocity.copy(this.up).multiplyScalar(TAKEOFF_SPEED);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.approach = false;
+    this.landed = false;
+    initEast(this.position, this.east);
+  }
+
+  beginApproach(targetDir: THREE.Vector3): void {
+    this.targetDir.copy(targetDir).normalize();
+    this.approach = true;
+  }
+
+  look(dx: number, dy: number, sensitivity: number): void {
+    if (this.approach) return;
+    this.yaw -= dx * sensitivity;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - dy * sensitivity));
+  }
+
+  /** Ein Substep (dt ≤ 1/120, Hauptloop teilt auf wie beim Walker). */
+  update(dt: number, input: FlightInput): void {
+    if (this.landed) return;
+    if (this.approach) {
+      if (input.forward || input.back || input.left || input.right || input.up || input.down) {
+        this.approach = false;
+      } else {
+        this.updateApproach(dt);
+        return;
+      }
+    }
+    this.updateFree(dt, input);
+  }
+
+  applyToCamera(camera: THREE.PerspectiveCamera): void {
+    this.basis();
+    camera.position.copy(this.position);
+    camera.up.copy(this.up);
+    const lookDir = this.forward
+      .clone()
+      .multiplyScalar(Math.cos(this.pitch))
+      .addScaledVector(this.up, Math.sin(this.pitch));
+    camera.lookAt(this.tmp.copy(this.position).add(lookDir));
+  }
+
+  get altitude(): number {
+    const dir = this.tmp.copy(this.position).normalize();
+    return this.position.length() - this.groundRadiusAt(dir);
+  }
+
+  /** Landepunkt (Fußposition) für die Walker-Übergabe; nur gültig bei landed. */
+  landingFeet(out: THREE.Vector3): THREE.Vector3 {
+    const dir = this.tmp.copy(this.position).normalize();
+    return out.copy(dir).multiplyScalar(this.position.length() - EYE_HEIGHT);
+  }
+
+  private basis(): void {
+    radialBasis(this.position, this.east, this.up, this.north);
+    this.forward.copy(this.north).applyAxisAngle(this.up, this.yaw);
+    this.right.crossVectors(this.forward, this.up).normalize();
+  }
+
+  private updateFree(dt: number, input: FlightInput): void {
+    this.basis();
+    // W/S Schub entlang der Blickrichtung (auch radial), A/D seitlich.
+    this.lookDir
+      .copy(this.forward)
+      .multiplyScalar(Math.cos(this.pitch))
+      .addScaledVector(this.up, Math.sin(this.pitch));
+    this.wish.set(0, 0, 0);
+    if (input.forward) this.wish.add(this.lookDir);
+    if (input.back) this.wish.sub(this.lookDir);
+    if (input.right) this.wish.add(this.right);
+    if (input.left) this.wish.sub(this.right);
+    if (input.up) this.wish.add(this.up);
+    if (input.down) this.wish.sub(this.up);
+    const maxSpeed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, this.altitude * SPEED_PER_ALT));
+    if (this.wish.lengthSq() > 0) this.wish.normalize().multiplyScalar(maxSpeed);
+    this.velocity.lerp(this.wish, 1 - Math.exp(-RESPONSE * dt));
+    this.position.addScaledVector(this.velocity, dt);
+    this.checkTouchdown();
+  }
+
+  private updateApproach(dt: number): void {
+    const r = this.position.length();
+    // Horizontal gegen die Zielradiale konvergieren (Radius bleibt dabei ~gleich).
+    // Exponentielle Konvergenz, gedeckelt bei MAX_SPEED – kein Ruckartiger
+    // Seitwärts-Sprung bei großem Versatz. Beide Regime sind dt-unabhängig.
+    this.desired.copy(this.targetDir).multiplyScalar(r).sub(this.position);
+    const dist = this.desired.length();
+    if (dist > 1e-9) {
+      const step = Math.min(dist * (1 - Math.exp(-APPROACH_CONVERGE * dt)), MAX_SPEED * dt);
+      this.position.addScaledVector(this.desired, step / dist);
+    }
+    // Radial absteigen, höhenabhängig gebremst.
+    const dir = this.tmp.copy(this.position).normalize();
+    const alt = this.position.length() - this.groundRadiusAt(dir);
+    const descent = Math.max(APPROACH_MIN_DESCENT, Math.min(MAX_SPEED, alt * SPEED_PER_ALT));
+    this.position.addScaledVector(dir, -descent * dt);
+    this.velocity.copy(dir).multiplyScalar(-descent);
+    // Kamera auf den Zielpunkt ausrichten.
+    const target = this.desired
+      .copy(this.targetDir)
+      .multiplyScalar(this.groundRadiusAt(this.targetDir) + EYE_HEIGHT);
+    const look = target.sub(this.position).normalize();
+    this.basis();
+    this.yaw = Math.atan2(look.dot(this.east), look.dot(this.north));
+    this.pitch = Math.asin(Math.max(-1, Math.min(1, look.dot(this.up))));
+    this.checkTouchdown();
+  }
+
+  private checkTouchdown(): void {
+    const dir = this.tmp.copy(this.position).normalize();
+    const groundR = this.groundRadiusAt(dir);
+    const vRad = this.velocity.dot(dir);
+    if (this.position.length() - groundR <= EYE_HEIGHT && vRad <= 0) {
+      this.position.copy(dir).multiplyScalar(groundR + EYE_HEIGHT);
+      this.velocity.set(0, 0, 0);
+      this.landed = true;
+    }
+  }
+}

@@ -65,7 +65,8 @@ export class ChunkManager {
   constructor(
     private readonly world: VoxelWorld,
     private readonly g: FaceGrid,
-    private readonly scene: THREE.Scene,
+    // S4: Container ist die origin-rebaste worldRoot-Gruppe (planet-lokal), nicht die Scene.
+    private readonly parent: THREE.Object3D,
     private readonly backend: ChunkBackend,
     material?: THREE.Material,
   ) {
@@ -104,7 +105,7 @@ export class ChunkManager {
 
     for (const [key, mesh] of this.meshes) {
       if (!this.wanted.has(key)) {
-        this.scene.remove(mesh);
+        this.parent.remove(mesh);
         mesh.geometry.dispose();
         this.meshes.delete(key);
         this.empty.delete(key);
@@ -202,7 +203,7 @@ export class ChunkManager {
   dispose(): void {
     this.backend.dispose();
     for (const mesh of this.meshes.values()) {
-      this.scene.remove(mesh);
+      this.parent.remove(mesh);
       mesh.geometry.dispose();
     }
     this.meshes.clear();
@@ -232,7 +233,7 @@ export class ChunkManager {
       this.builtTimes.push(performance.now());
       const old = this.meshes.get(key);
       if (old) {
-        this.scene.remove(old);
+        this.parent.remove(old);
         old.geometry.dispose();
         this.meshes.delete(key);
       }
@@ -246,7 +247,7 @@ export class ChunkManager {
       geometry.setAttribute('uv', new THREE.BufferAttribute(res.mesh.uvs, 2));
       geometry.computeVertexNormals();
       const mesh = new THREE.Mesh(geometry, this.material);
-      this.scene.add(mesh);
+      this.parent.add(mesh);
       this.meshes.set(key, mesh);
       this.empty.delete(key);
       uploads++;

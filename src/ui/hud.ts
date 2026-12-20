@@ -1,7 +1,8 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
-import type { Walker, WalkerInput } from '../player/walker';
+import type { WalkerInput } from '../player/walker';
+import type { FlightInput } from '../player/flight';
 
-const KEY_LABELS: [keyof WalkerInput, string][] = [
+const WALK_LABELS: [keyof WalkerInput, string][] = [
   ['forward', 'W'],
   ['left', 'A'],
   ['back', 'S'],
@@ -9,6 +10,31 @@ const KEY_LABELS: [keyof WalkerInput, string][] = [
   ['jump', 'Space'],
   ['sprint', 'Shift'],
 ];
+
+const FLIGHT_LABELS: [keyof FlightInput, string][] = [
+  ['forward', 'W'],
+  ['left', 'A'],
+  ['back', 'S'],
+  ['right', 'D'],
+  ['up', 'Space'],
+  ['down', 'Shift'],
+];
+
+export interface HudPose {
+  position: { x: number; y: number; z: number };
+  altitude: number;
+  onGround: boolean;
+  yaw: number;
+  pitch: number;
+}
+
+export interface HudFrameInfo {
+  mode: 'walk' | 'flight';
+  approach: boolean;
+  originDist: number;
+  rebases: number;
+  near: number;
+}
 
 export class Hud {
   private acc = 0;
@@ -19,10 +45,10 @@ export class Hud {
 
   update(
     dt: number,
-    walker: Walker,
+    pose: HudPose,
     seed: number,
     radius: number,
-    input: WalkerInput,
+    input: WalkerInput | FlightInput,
     locked: boolean,
     stats: {
       chunks: number;
@@ -35,6 +61,7 @@ export class Hud {
       builtPerSec: number;
       viewRadius: number;
     },
+    frame: HudFrameInfo,
   ): void {
     this.acc += dt;
     this.frames++;
@@ -43,16 +70,22 @@ export class Hud {
     this.acc = 0;
     this.frames = 0;
 
-    const p = walker.position;
+    const p = pose.position;
     const f = dirToFaceUV({ x: p.x, y: p.y, z: p.z });
-    const keys = KEY_LABELS.map(([k, label]) => `${label}${input[k] ? '+' : '-'}`).join(' ');
+    const labels = frame.mode === 'walk' ? WALK_LABELS : FLIGHT_LABELS;
+    const flags = input as unknown as Record<string, boolean>;
+    const keys = labels.map(([k, label]) => `${label}${flags[k] ? '+' : '-'}`).join(' ');
+    const modeLabel =
+      frame.mode === 'walk' ? 'Laufen' : frame.approach ? 'Flug · Autolandung' : 'Flug';
     this.el.textContent = [
       `FPS ${this.fps}`,
+      `Modus ${modeLabel}  ·  F ${frame.mode === 'walk' ? 'startet Flug' : 'nur am Boden'}  ·  L Autolandung (Flug)`,
       `Pos planet-lokal  x ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  z ${p.z.toFixed(1)}`,
       `Face ${FACE_NAMES[f.face]}  u ${f.u.toFixed(3)}  v ${f.v.toFixed(3)}`,
-      `Höhe über Grund ${walker.altitude.toFixed(2)} m  ·  ${walker.onGround ? 'am Boden' : 'in der Luft'}`,
+      `Höhe über Grund ${pose.altitude.toFixed(2)} m  ·  ${pose.onGround ? 'am Boden' : 'in der Luft'}`,
       `Seed ${seed}  ·  Radius ${radius} m`,
-      `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${walker.yaw.toFixed(2)}  pitch ${walker.pitch.toFixed(2)}`,
+      `Origin-Distanz ${frame.originDist.toFixed(0)} m  ·  Rebases ${frame.rebases}  ·  Near ${frame.near.toFixed(2)} m`,
+      `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${pose.yaw.toFixed(2)}  pitch ${pose.pitch.toFixed(2)}`,
       `Tasten  ${keys}`,
       `Chunks ${stats.chunks}/${stats.wanted}  ·  Edits ${stats.edits}  ·  Voxel-Radius ${stats.viewRadius} m`,
       `Worker  Queue ${stats.queued}  ·  inFlight ${stats.inFlight}  ·  ${stats.builtPerSec} Chunks/s`,
