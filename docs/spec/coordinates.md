@@ -1,7 +1,7 @@
-# VOXELVERSE – Koordinaten- und Welt-Spezifikation (Entwurf)
+# VOXELVERSE – Koordinaten- und Welt-Spezifikation (festgeschrieben)
 
-**Status:** Entwurf – wird in den Spikes S1/S2/S4 validiert und danach festgeschrieben. Arbeitsgrundlage für Phase 0/1.
-**Kontext:** [konzept.md](../konzept.md) §4–5 · [Entscheidungen E2–E5, E13](../review.md)
+**Status:** Festgeschrieben 2026-12-21 – S1/S2/S3/S4 sind im Browser bestanden, die Konstanten haben sich als tragfähig erwiesen. Änderungen ab jetzt nur noch mit Eintrag in [review.md](../review.md) (Entscheidungstabelle).
+**Kontext:** [konzept.md](../konzept.md) §4–5 · [Entscheidungen E2–E5, E13, E17, E18](../review.md)
 
 ---
 
@@ -51,8 +51,8 @@ Schiff-lokal (eigenes XYZ-Grid, Kind des Planeten-Frames wenn gelandet)
 
 ## 6. Validierungs-Checkliste (Phase 0)
 
-- [ ] S1: Läufer auf Heightfield-Kugel, radial gravitierend, stabile Kamera, 60 fps
-- [ ] S2: Voxel-Chunks auf allen 6 Faces, 0 Cracks an 12 Kanten + 8 Ecken, Edit bleibt nach Reload
-- [ ] S3: 32³-Chunk ≤ 10 ms im Worker; 200 m Streaming ohne Ruckler
-- [ ] S4: Orbit → Landung ohne Jitter, reproduzierbarer Landepunkt
-- [ ] Noise-Determinismus: gleicher Seed + gleiche Version ⇒ identisches Terrain (Vitest)
+- [x] S1: Läufer auf Heightfield-Kugel, radial gravitierend, stabile Kamera, 60 fps *(Browser-Check 2026-12-20)*
+- [x] S2: Voxel-Chunks auf allen 6 Faces, 0 Cracks an 12 Kanten + 8 Ecken, Edit bleibt nach Reload *(Testplanet-Check 2026-12-21, F4-Zonenoverlay; Edits quer über Kante/Ecke)*
+- [x] S3: 32³-Chunk ≤ 10 ms im Worker; 200 m Streaming ohne Ruckler *(headless ⌀ 4 ms; Browser 2026-12-21 `374/374 · Queue 0 · ⌀ 2,0 · max 3,7 ms · FPS 60`)*
+- [x] S4: Orbit → Landung ohne Jitter, reproduzierbarer Landepunkt *(Browser-Check 2026-12-20)*
+- [x] Noise-Determinismus: gleicher Seed + gleiche Version ⇒ identisches Terrain (Vitest)

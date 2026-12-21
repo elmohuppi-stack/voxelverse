@@ -73,6 +73,7 @@ export class ChunkManager {
   private builtTimes: number[] = [];
   private surfaceCols: SurfaceColumn[] = [];
   private covered = 0;
+  private reach = VIEW_RADIUS_M + STREAM_MARGIN;
   private colRange = new Map<string, { sMin: number; sMax: number }>();
 
   constructor(
@@ -95,6 +96,7 @@ export class ChunkManager {
     const u = c.i + 0.5;
     const v = c.j + 0.5;
     const reach = VIEW_RADIUS_M + STREAM_MARGIN;
+    this.reach = reach;
 
     this.wanted = new Set<string>();
     this.distByKey = new Map<string, number>();
@@ -186,7 +188,10 @@ export class ChunkManager {
         }
       }
     }
-    return nearest === Infinity ? Infinity : Math.max(0, nearest - CHUNK);
+    // Vollständig abgedeckt = reach (nicht Infinity): bei Infinity discarded der
+    // Shader `distance(...) < uMaskRadius` die ganze glatte Kuppel, und der
+    // Blend-Ring smoothstep(Inf, Inf+ring) wird NaN.
+    return nearest === Infinity ? this.reach : Math.max(0, nearest - CHUNK);
   }
 
   get coveredRadius(): number {

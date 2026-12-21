@@ -207,6 +207,9 @@ describe('ChunkManager (Worker-Streaming)', () => {
     }
     // Upload-Budget (3/Frame) leeren, damit alle Inbox-Ergebnisse zu Meshes werden.
     for (let i = 0; i < 400; i++) manager.update(pos);
+    // Voll geladen: endlich (Infinity würde im Shader die ganze Kuppel maskieren)
+    // und mindestens so groß wie der Voxel-Radius.
+    expect(Number.isFinite(manager.coveredRadius)).toBe(true);
     expect(manager.coveredRadius).toBeGreaterThanOrEqual(VIEW_RADIUS_M);
   });
 

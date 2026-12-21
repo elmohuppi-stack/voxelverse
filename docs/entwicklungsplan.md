@@ -64,23 +64,26 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 ### Gate Phase 0 → 1
 
 - [ ] S1–S4 bestanden **oder** dokumentierter Fallback beschlossen (in [review.md](./review.md))
-- [ ] [spec/coordinates.md](./spec/coordinates.md) von „Entwurf“ auf „festgeschrieben“ aktualisiert
+- [x] [spec/coordinates.md](./spec/coordinates.md) von „Entwurf“ auf „festgeschrieben“ aktualisiert *(2026-12-21: Status + Überschrift gesetzt, Validierungs-Checkliste §6 mit datierten Browser-Belegen abgehakt; Änderungen ab jetzt nur über die Entscheidungstabelle in [review.md](./review.md))*
 
 ## Phase 1 – Begehbarer, veränderbarer Voxel-Planet
 
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) – voller LOD-Ring (2/4/8 m) bleibt Phase 2
-- [x] Naht Voxel-Patch ↔ Heightfield schließen (Stitching): Maske = `coveredRadius` (kein Overlap/Z-Fight, keine „gemischten" Löcher) + Heightfield-Vertex-Displacement blendet am Mask-Rand von Block-Oberkante−ε über einen 24-m-Ring auf glatt → Treppenstufe/Karomuster wird zur flachen Rampe *(2026-12-21: `planetMesh.ts` Blend-Ring, `main.ts` Maske; Typecheck/71 Tests/Build grün; Browser-Check durch User ausstehend)*
-- [x] Bedrock-Boden (`BEDROCK=3`, unzerstörbar) unter `s-DEPTH-1`: Minen-Löcher >DEPTH bottomen auf dunklem Bedrock statt Void/durchscheinendem Heightfield; Abbauen verweigert, Bauen erlaubt *(2026-12-21: `world.ts`/`meshData.ts`/`blockTextures.ts` (5. Atlas-Kachel)/`main.ts`; Headless-Tests grün)*
+- [x] Naht Voxel-Patch ↔ Heightfield schließen (Stitching): Maske = `coveredRadius` (kein Overlap/Z-Fight, keine „gemischten" Löcher) + Heightfield-Vertex-Displacement blendet am Mask-Rand von Block-Oberkante−ε über einen 24-m-Ring auf glatt → Treppenstufe/Karomuster wird zur flachen Rampe *(2026-12-21: `planetMesh.ts` Blend-Ring, `main.ts` Maske; Typecheck/71 Tests/Build grün)*
+  - **Nachzug 2026-12-21 (User-Screenshot tiefes Loch):** HUD zeigte `Maske Infinity m` – bei Vollabdeckung (`374/374 · Queue 0`) lieferte `computeCoveredRadius()` `Infinity`, und der Shader discardet bei `distance < Infinity` die **ganze** glatte Kuppel; `smoothstep(Inf, Inf+24)` wird NaN. Jetzt = `reach` (232 m), Regressionstest in `manager.test.ts` (71 Tests, Typecheck, Build grün).
+  - **Browser-Check User 2026-12-21 (bestanden):** `?planet=test`, HUD `Maske 232 m · Chunks 374/374 · Queue 0 · Edits 19 · FPS 60 · Gen ⌀ 2,0 ms · max 3,7 ms`. Horizont: glatte Kuppel durchgehend sichtbar, **kein Himmelsloch und kein blaues Band**; Übergang Voxel→glatt als Rampe ohne Treppenstufe/Karo-Spalte. Nahe Bereich (1 m-Blöcke) rissfrei. F4-Overlay schaltbar (`Overlay aus (F4)`). Reload hält das tiefe Loch (`Edits 19` unverändert).
+  - **Bekannte Kosmetik (akzeptiert):** im Blend-Ring steht feines Sprenkelmuster (Vertex-Displacement + analytische Normalen dort leicht falsch) – kein Geometriefehler, siehe `project`-Notiz.
+- [x] Bedrock-Boden (`BEDROCK=3`, unzerstörbar) unter `s-DEPTH-1`: Minen-Löcher >DEPTH bottomen auf dunklem Bedrock statt Void/durchscheinendem Heightfield; Abbauen verweigert, Bauen erlaubt *(2026-12-21: `world.ts`/`meshData.ts`/`blockTextures.ts` (5. Atlas-Kachel)/`main.ts`; Headless-Tests grün. Browser-Check User 2026-12-21: tiefes Loch auf `?planet=test` bottomt auf dunklem Bedrock, kein Void; **Reload-Persistenz bestätigt** (`Edits 19` nach Reload noch da, Loch unverändert). Noch nicht separat bestätigt: Abbau-Verweigerung per Klick auf Bedrock)*
 - [ ] Radiale Gravitation, Spielerbewegung auf der Kugel
 - [ ] Mining: Blöcke abbauen
 - [ ] Building: Blöcke platzieren
 - [ ] Edit-Overlay + lokale Speicherung (sparse Delta, `worldgenVersion`)
 
 **DoD:**
-- [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p
-- [ ] 0 Cracks an allen Kanten (auf dem Testplanet verifiziert: glattes Terrain + Farbmarkierung)
-- [ ] Block-Edits überleben Reload
-- [ ] Vitest-Tests für Adjazenz/Meshing/Save-Roundtrip grün
+- [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p *(Teildaten 2026-12-21: voll geladen `374/374`, `FPS 60` im Stand an der Oberfläche, `Gen ⌀ 2,0 · max 3,7 ms` – beide unter Budget; **Steady-State beim Laufen** noch nicht über mehrere Sekunden abgelesen)*
+- [x] 0 Cracks an allen Kanten (auf dem Testplanet verifiziert: glattes Terrain + Farbmarkierung) *(2026-12-21: Testplanet-Check bestanden – Nahtfreiheit quer über Kante/Ecke im Laufmodus, F4-Zonenoverlay; zusätzlich Horizont-Check 2026-12-21 ohne Riss/Karo/Himmelsloch)*
+- [x] Block-Edits überleben Reload *(2026-12-21: `Edits 19` nach Reload unverändert, tiefes Loch + Bedrockboden bleiben)*
+- [x] Vitest-Tests für Adjazenz/Meshing/Save-Roundtrip grün *(71 Tests grün, u. a. `world.test.ts` Save-Roundtrip/Bedrock, `manager.test.ts` Masken-Radius inkl. `Number.isFinite`-Regression)*
 
 ## Phase 2 – Nahtloser Weltraum-Übergang
 
