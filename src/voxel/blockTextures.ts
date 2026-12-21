@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATLAS_TILES, TILE_DIRT, TILE_GRASS_SIDE, TILE_GRASS_TOP } from './meshData';
+import { ATLAS_TILES, TILE_BEDROCK, TILE_DIRT, TILE_GRASS_SIDE, TILE_GRASS_TOP } from './meshData';
 
 const TILE_PX = 16;
 
@@ -56,6 +56,8 @@ export function createBlockAtlas(): THREE.Texture {
         // ein zu schmales Band lässt die Terrassen als braune Höhenlinien lesen.
         else if (tile === TILE_GRASS_SIDE) base = y < 6 ? pick(n, GREENS) : pick(n, BROWNS);
         else if (tile === TILE_DIRT) base = pick(n, BROWNS);
+        // Bedrock: deutlich dunkler als Stein, damit der Lochboden als unzerstörbar lesbar ist.
+        else if (tile === TILE_BEDROCK) base = hash(tile + 91, x >> 2, y >> 2) < 0.3 ? [0.16, 0.17, 0.19] : [0.24, 0.25, 0.27];
         else base = hash(tile + 91, x >> 2, y >> 2) < 0.2 ? [0.34, 0.35, 0.37] : pick(n, GRAYS);
         const mul = 0.88 + 0.24 * hash(tile + 7, x, y);
         const p = (y * canvas.width + tile * TILE_PX + x) * 4;

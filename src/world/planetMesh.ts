@@ -60,7 +60,11 @@ function heightColor(h: number, out: THREE.Color): void {
 export interface PlanetHandle {
   group: THREE.Group;
   /** Blendet das grobe Heightfield im Nahbereich aus, damit Voxel-Edits (Minen-Löcher) nicht die glatte Kugel freilegen. */
-  updateMask(center: { x: number; y: number; z: number }, radius: number): void;
+  updateMask(
+    center: { x: number; y: number; z: number },
+    radius: number,
+    centerLocal?: { x: number; y: number; z: number },
+  ): void;
 }
 
 /**
@@ -79,6 +83,11 @@ export function buildPlanet(
   const maskUniforms = {
     uMaskCenter: { value: new THREE.Vector3() },
     uMaskRadius: { value: 0 },
+    // Stitching: planet-lokales Mask-Zentrum + Radius + Blend-Ring für die
+    // Vertex-Displacement von Block-Oberkante (bündig mit Voxel-Top) auf glatt.
+    uMaskCenterLocal: { value: new THREE.Vector3() },
+    uRadius: { value: planetRadius },
+    uBlendRing: { value: 24 },
   };
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -88,11 +97,26 @@ export function buildPlanet(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMaskCenter = maskUniforms.uMaskCenter;
     shader.uniforms.uMaskRadius = maskUniforms.uMaskRadius;
+    shader.uniforms.uMaskCenterLocal = maskUniforms.uMaskCenterLocal;
+    shader.uniforms.uRadius = maskUniforms.uRadius;
+    shader.uniforms.uBlendRing = maskUniforms.uBlendRing;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenterLocal;\nuniform float uRadius;\nuniform float uBlendRing;\nuniform float uMaskRadius;',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        // Stitching: außerhalb der Maske Radialhöhe von Block-Oberkante−ε (bündig
+        // mit Voxel-Top am Mask-Rand) über einen Ring auf die glatte Höhe blenden →
+        // die 1-m-Treppenstufe am Patch-Rand wird zur flachen Rampe (kein Karomuster).
+        '#include <begin_vertex>\n' +
+          'float zh = length(transformed) - uRadius;\n' +
+          'float zd = distance(transformed, uMaskCenterLocal);\n' +
+          'float zblend = smoothstep(uMaskRadius, uMaskRadius + uBlendRing, zd);\n' +
+          'float ztop = floor(zh + 0.5) + 1.0 - 0.02;\n' +
+          'transformed = normalize(transformed) * (uRadius + mix(ztop, zh, zblend));\n' +
+          'vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -158,9 +182,10 @@ export function buildPlanet(
 
   return {
     group,
-    updateMask(center, radius) {
+    updateMask(center, radius, centerLocal) {
       maskUniforms.uMaskCenter.value.set(center.x, center.y, center.z);
       maskUniforms.uMaskRadius.value = radius;
+      if (centerLocal) maskUniforms.uMaskCenterLocal.value.set(centerLocal.x, centerLocal.y, centerLocal.z);
     },
   };
 }

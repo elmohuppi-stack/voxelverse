@@ -17,6 +17,8 @@ import type { FaceId } from '../core/coordinates';
 export const AIR = 0;
 export const GRASS = 1;
 export const STONE = 2;
+/** Unzerstörbarer Boden unter der abbautbaren Schicht: Minen-Löcher laufen nicht ins Void. */
+export const BEDROCK = 3;
 
 export const WORLDGEN_VERSION = 1;
 
@@ -97,6 +99,7 @@ export class VoxelWorld {
     const s = this.surfaceK(face, i, j);
     if (k === s) return GRASS;
     if (k < s && k >= s - DEPTH) return STONE;
+    if (k === s - DEPTH - 1) return BEDROCK;
     return AIR;
   }
 

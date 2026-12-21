@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FaceId } from '../core/coordinates';
 import { createTerrain } from '../world/terrain';
-import { buildEdgeMaps, neighborCell } from './faceGrid';
+import { buildEdgeMaps, DEPTH, neighborCell } from './faceGrid';
 import { buildChunkGeometry } from './mesher';
-import { AIR, GRASS, STONE, VoxelWorld } from './world';
+import { AIR, BEDROCK, GRASS, STONE, VoxelWorld } from './world';
 
 function makeWorld(): VoxelWorld {
   return new VoxelWorld(1000, createTerrain(5));
@@ -85,6 +85,24 @@ describe('VoxelWorld', () => {
         }
       }
     }
+  });
+
+  it('Bedrock-Boden unter der abbautbaren Schicht (kein Void)', () => {
+    const w = makeWorld();
+    const s = w.surfaceK(2, 1000, 1000);
+    expect(w.getBlock(2, 1000, 1000, s - DEPTH - 1)).toBe(BEDROCK);
+    expect(w.getBlock(2, 1000, 1000, s - DEPTH - 2)).toBe(AIR);
+  });
+
+  it('tiefes Loch (> DEPTH) bottomt auf Bedrock; topK + Mesh folgen', () => {
+    const w = makeWorld();
+    const s = w.surfaceK(2, 1000, 1000);
+    for (let k = s; k >= s - DEPTH; k--) w.setBlock(2, 1000, 1000, k, AIR);
+    expect(w.topK(2, 1000, 1000)).toBe(s - DEPTH - 1);
+    expect(w.getBlock(2, 1000, 1000, s - DEPTH - 1)).toBe(BEDROCK);
+    const c = w.chunkOf(2, 1000, 1000, s - DEPTH - 1);
+    const geo = buildChunkGeometry(w, w.grid, c.face, c.cx, c.cy, c.cz);
+    expect(geo).not.toBeNull();
   });
 
   it('mesht einen isolierten Block mit 6 Quad-Seiten', () => {

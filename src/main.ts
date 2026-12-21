@@ -6,7 +6,7 @@ import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
-import { VoxelWorld, STONE, AIR } from './voxel/world';
+import { VoxelWorld, STONE, AIR, BEDROCK } from './voxel/world';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
@@ -15,10 +15,6 @@ import { Walker, type WalkerInput } from './player/walker';
 import { Flight, type FlightInput } from './player/flight';
 import { Hud } from './ui/hud';
 import { Menu, type SpawnId } from './ui/menu';
-
-// Radius, in dem die Heightfield-Maske Minen-Löcher freilegt. Darüber hinaus
-// verdeckt die Voxel-Oberfläche das Heightfield von selbst (sie liegt höher).
-const MINING_MASK_M = 64;
 
 const params = new URLSearchParams(location.search);
 const preset = parsePreset(params);
@@ -300,6 +296,8 @@ function editTarget(place: boolean): void {
       if (cell.k >= feetK && cell.k <= feetK + 1) return;
     }
   }
+  // Bedrock ist unzerstörbar: Abbauen verweigern, Bauen darauf bleibt erlaubt.
+  if (!place && world.getBlock(cell.face, cell.i, cell.j, cell.k) === BEDROCK) return;
   world.setBlock(cell.face, cell.i, cell.j, cell.k, place ? STONE : AIR);
   manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
   scheduleSave();
@@ -358,15 +356,12 @@ renderer.setAnimationLoop(() => {
   const dir = active.position.clone().normalize();
   const groundPoint = dir.multiplyScalar(world.groundRadiusAt(dir));
   const maskCenter = frame.toRender(groundPoint);
-  // Maske nur so groß wie die lückenlose Voxel-Abdeckung, sonst Loch bis zum Himmel.
-  // Maske nur im Nahbereich (Mining-Reichweite): dort müssen Minen-Löcher das
-  // Heightfield freilegen. Weiter außen liegt das Heightfield immer UNTER der
-  // Voxel-Oberfläche und wird von ihr verdeckt; fehlt ein Voxel-Chunk, zeigt es
-  // Boden statt Himmel (kein Sky-Loch). Volle 200-m-Maske legte sonst Himmel frei.
-  const maskRadius = params.has('nomask')
-    ? 0
-    : Math.min(MINING_MASK_M, manager.coveredRadius);
-  planet.updateMask(maskCenter, maskRadius);
+  // Maske exakt = lückenlose Voxel-Abdeckung: dort wird das Heightfield verworfen
+  // (kein Overlap/Z-Fight, Minen-Löcher zeigen Bedrock statt glatter Kugel). Nie
+  // größer als covered, sonst Loch bis zum Himmel. Außerhalb blendet das
+  // Heightfield per Vertex-Displacement von Block-Oberkante auf glatt (Stitching).
+  const maskRadius = params.has('nomask') ? 0 : manager.coveredRadius;
+  planet.updateMask(maskCenter, maskRadius, groundPoint);
   // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
   // Voxel-Nahbereich den Spawn erreicht; sonst auf dem Heightfield stehen lassen.
   if (landmarks) landmarks.rocks.visible = manager.coveredRadius <= groundPoint.distanceTo(spawnGround);
