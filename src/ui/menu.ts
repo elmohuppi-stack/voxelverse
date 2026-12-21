@@ -1,8 +1,10 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
+import { PRESETS, PRESET_ORDER, type PresetId } from '../world/presets';
 
 export interface MenuInfo {
   mode: 'walk' | 'flight';
   approach: boolean;
+  preset: PresetId;
   seed: number;
   radius: number;
   position: { x: number; y: number; z: number };
@@ -15,10 +17,11 @@ export interface MenuInfo {
   near: number;
 }
 
-type TabId = 'menu' | 'controls' | 'params';
+type TabId = 'menu' | 'welt' | 'controls' | 'params';
 
 const TABS: [TabId, string][] = [
   ['menu', 'Menü'],
+  ['welt', 'Welt'],
   ['controls', 'Steuerung'],
   ['params', 'URL-Parameter'],
 ];
@@ -30,6 +33,7 @@ const TABS: [TabId, string][] = [
 export class Menu {
   private open = false;
   private tab: TabId = 'menu';
+  private selPreset: PresetId = 'normal';
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
@@ -37,7 +41,22 @@ export class Menu {
       if (target.id === 'menu-resume') this.hide();
       const tab = target.closest<HTMLElement>('.menu-tab');
       if (tab?.dataset.tab) this.selectTab(tab.dataset.tab as TabId);
+      const presetBtn = target.closest<HTMLElement>('[data-preset]');
+      if (presetBtn?.dataset.preset) {
+        this.selPreset = presetBtn.dataset.preset as PresetId;
+        for (const b of this.el.querySelectorAll<HTMLElement>('[data-preset]')) {
+          b.classList.toggle('active', b.dataset.preset === this.selPreset);
+        }
+      }
+      if (target.closest('#world-start')) this.startWorld();
     });
+  }
+
+  /** Weltwechsel: sauberer Oberflächen-Start mit gewähltem Preset + Seed (Reload). */
+  private startWorld(): void {
+    const input = this.el.querySelector<HTMLInputElement>('#world-seed');
+    const seed = Number(input?.value ?? 1337) >>> 0;
+    location.search = `?planet=${this.selPreset}&seed=${seed}`;
   }
 
   get isOpen(): boolean {
@@ -55,6 +74,7 @@ export class Menu {
   }
 
   show(info: MenuInfo): void {
+    this.selPreset = info.preset;
     const p = info.position;
     const f = dirToFaceUV(p);
     const modeLabel =
@@ -79,6 +99,7 @@ export class Menu {
             <p class="menu-note">Die Simulation pausiert, solange das Menü offen ist.</p>
             <div class="menu-grid">
               <span>Modus</span><span>${modeLabel}</span>
+              <span>Welt</span><span>${PRESETS[info.preset].label}</span>
               <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
               <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
               <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
@@ -90,6 +111,22 @@ export class Menu {
             <div class="menu-buttons">
               <a class="menu-link" href="https://games.elmarhepp.de/">Zur Games-Übersicht ↗</a>
             </div>
+          </section>
+          <section class="menu-pane${this.tab === 'welt' ? ' active' : ''}" data-pane="welt">
+            <h3>Welt wählen</h3>
+            <p class="menu-note">Der Testplanet ist klein und vollkommen glatt; Würfelkanten (rot) und Ecken (gelb) sind farbig markiert – ideal für Naht-Checks. F4 schaltet die Markierung um.</p>
+            <div class="preset-row">
+              ${PRESET_ORDER.map(
+                (id) =>
+                  `<button type="button" data-preset="${id}" class="preset-btn${id === this.selPreset ? ' active' : ''}">${PRESETS[id].label}</button>`,
+              ).join('')}
+            </div>
+            <div class="world-seed-row">
+              <label for="world-seed">Seed</label>
+              <input id="world-seed" type="number" value="${info.seed}" min="0" step="1" />
+              <button id="world-start" type="button">Welt starten</button>
+            </div>
+            <p class="menu-note">Wechsel lädt die Seite neu (Start an der Oberfläche). Edits bleiben pro Welt gespeichert.</p>
           </section>
           <section class="menu-pane${this.tab === 'controls' ? ' active' : ''}" data-pane="controls">
             <h3>Laufen</h3>
@@ -108,12 +145,14 @@ export class Menu {
             <ul>
               <li>Klick ins Spiel: Maus fangen (Pointer-Lock)</li>
               <li>F3 Debug-HUD oben links ein/aus</li>
+              <li>F4 Kanten-/Ecken-Markierung (rot/gelb) ein/aus</li>
               <li>Esc Menü öffnen/schließen (Pause)</li>
             </ul>
           </section>
           <section class="menu-pane${this.tab === 'params' ? ' active' : ''}" data-pane="params">
             <h3>Start-Parameter</h3>
             <ul>
+              <li><code>?planet=test</code> Testplanet (200 m, glatt, Kanten/Ecken farbig) · <code>?planet=small</code> 300 m · <code>?planet=normal</code> 1 km</li>
               <li><code>?seed=…</code> Welt-Seed (Standard 1337)</li>
               <li><code>?radius=…</code> Planetenradius in m (200–5000, Standard 1000)</li>
               <li><code>?orbit=1</code> Start im Orbit (30 km) · <code>?orbit=5000</code> eigene Höhe in m</li>

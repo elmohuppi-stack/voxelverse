@@ -53,10 +53,11 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ### Test-Infrastruktur (begleitet S2–S4, kein eigenes Gate)
 
-- [ ] Testplanet-Preset `?planet=test`: kleiner Radius (200 m), **vollkommen glattes Terrain** (konstante Höhe, kein Noise) – Risse/Nahtfehler werden sofort sichtbar, stärkere Krümmung stresst die Kanten-Adjazenz
-- [ ] Farbige Markierung der 12 Würfelkanten + 8 Ecken (Debug-Overlay, abschaltbar, im Hilfe-Panel dokumentiert); optional Face-Färbung
-- [ ] Startmenü statt nur URL-Parameter: Welt-Preset (Normal 1 km / Klein 200–300 m / Testplanet), Seed-Eingabe, Startpunkt (Oberfläche / Orbit / Würfelkante); ersetzt die „URL-Parameter“-Tab im ESC-Menü
-- [ ] Bestanden: User startet den Testplanet im Browser ohne URL-Wissen, findet Kanten/Ecken über die Farbmarkierung und prüft Nahtfreiheit + Edit-Persistenz dort
+- [x] Testplanet-Preset `?planet=test`: kleiner Radius (200 m), **vollkommen glattes Terrain** (konstante Höhe, kein Noise) – Risse/Nahtfehler werden sofort sichtbar, stärkere Krümmung stresst die Kanten-Adjazenz *(2026-12-21: `presets.ts` normal/small/test, `createTerrain(seed, flat)`, flat-Flag durch Worker-Protokoll; Headless-Tests grün)*
+- [x] Farbige Markierung der 12 Würfelkanten (rot) + 8 Ecken (gelb), dezente Face-Färbung; Shader-Overlay **F4** abschaltbar (kein Remeshing), im Hilfe-Panel dokumentiert; HUD zeigt Live-Zone (Face/Kante/Ecke + Abstand); per-Pixel für scharfe Bandkanten *(2026-12-21: `zoneOverlay.ts`, Headless-Tests grün, im Browser gegengeprüft)*
+- [x] Welt-Auswahl im ESC-Menü (Tab „Welt“): Preset-Buttons Normal/Klein/Testplanet + Seed-Eingabe, Reload ohne URL-Wissen; Save-Key pro Welt isoliert *(2026-12-21)*
+- [ ] Startpunkt-Wahl (Oberfläche / Orbit / Würfelkante) im Menü – Rest des Startmenü-Punkts (Spawn/Modus folgen mit Phase 3)
+- [ ] Bestanden: User startet den Testplanet im Browser ohne URL-Wissen, findet Kanten/Ecken über die Farbmarkierung und prüft Nahtfreiheit + Edit-Persistenz dort *(2026-12-21: Browser-Check bestanden für Welt-Tab-Start, Farbmarkierung, Nahtfreiheit + Edits quer über die Würfelkante (Screenshot, Laufmodus); Edit-Persistenz über Reload noch offen)*
 
 > Nutzen: schließt die offenen S2-/Phase-1-Naht-Checks billiger ab als Suchen im Noise-Terrain; Startmenü ist die Vorstufe der Planetenauswahl in Phase 4.
 

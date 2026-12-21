@@ -158,4 +158,32 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       expect(y).toBeGreaterThanOrEqual(Math.abs(z) - 1e-3);
     }
   });
+
+  it('flat-Request: glatte Oberfläche (surfaceK=0) und identisch zum Hauptthread-Mesher', () => {
+    const core = new ChunkWorkerCore();
+    const world = new VoxelWorld(200, createTerrain(SEED, true));
+    const s = world.surfaceK(2, 200, 200);
+    expect(s).toBe(0);
+    const coord = world.chunkOf(2, 200, 200, s);
+    const res = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, edits: [] });
+    const ref = buildChunkMeshData(world, world.grid, coord.face, coord.cx, coord.cy, coord.cz);
+    expect(res.mesh).not.toBeNull();
+    expect(res.mesh!.vertexCount).toBe(ref!.vertexCount);
+    expect([...res.mesh!.positions]).toEqual([...ref!.positions]);
+  });
+
+  it('flat-Flag invalidiert den World-Cache (gleicher Seed/Radius, anderes Terrain)', () => {
+    const core = new ChunkWorkerCore();
+    const flatWorld = new VoxelWorld(200, createTerrain(SEED, true));
+    const coord = flatWorld.chunkOf(2, 200, 200, 0);
+    const flat = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, edits: [] });
+    // Noise-Welt an derselben Säule: Oberfläche liegt i. Allg. nicht bei k=0.
+    const noiseWorld = new VoxelWorld(200, createTerrain(SEED, false));
+    const noiseCoord = noiseWorld.chunkOf(2, 200, 200, noiseWorld.surfaceK(2, 200, 200));
+    const noise = core.handle({ type: 'build', id: 2, seed: SEED, radius: 200, flat: false, coord: noiseCoord, edits: [] });
+    const freshNoise = new ChunkWorkerCore().handle({ type: 'build', id: 3, seed: SEED, radius: 200, flat: false, coord: noiseCoord, edits: [] });
+    expect(noise.mesh!.vertexCount).toBe(freshNoise.mesh!.vertexCount);
+    expect([...noise.mesh!.positions]).toEqual([...freshNoise.mesh!.positions]);
+    expect(flat.mesh!.vertexCount).not.toBe(noise.mesh!.vertexCount);
+  });
 });

@@ -22,6 +22,7 @@ export class WorkerBackend implements ChunkBackend {
   constructor(
     private readonly seed: number,
     private readonly radius: number,
+    private readonly flat: boolean = false,
     count: number = defaultPoolSize(),
   ) {
     for (let n = 0; n < count; n++) {
@@ -32,7 +33,7 @@ export class WorkerBackend implements ChunkBackend {
   }
 
   build(id: number, coord: ChunkCoord, edits: [string, number][]): void {
-    const req: ChunkRequest = { type: 'build', id, seed: this.seed, radius: this.radius, coord, edits };
+    const req: ChunkRequest = { type: 'build', id, seed: this.seed, radius: this.radius, flat: this.flat, coord, edits };
     this.workers[this.next % this.workers.length].postMessage(req);
     this.next++;
   }
@@ -55,10 +56,11 @@ export class SyncBackend implements ChunkBackend {
   constructor(
     private readonly seed: number,
     private readonly radius: number,
+    private readonly flat: boolean = false,
   ) {}
 
   build(id: number, coord: ChunkCoord, edits: [string, number][]): void {
-    const res = this.core.handle({ type: 'build', id, seed: this.seed, radius: this.radius, coord, edits });
+    const res = this.core.handle({ type: 'build', id, seed: this.seed, radius: this.radius, flat: this.flat, coord, edits });
     this.cb?.(res);
   }
 
@@ -69,7 +71,7 @@ export class SyncBackend implements ChunkBackend {
   dispose(): void {}
 }
 
-export function createBackend(seed: number, radius: number): ChunkBackend {
-  if (typeof Worker === 'undefined') return new SyncBackend(seed, radius);
-  return new WorkerBackend(seed, radius);
+export function createBackend(seed: number, radius: number, flat = false): ChunkBackend {
+  if (typeof Worker === 'undefined') return new SyncBackend(seed, radius, flat);
+  return new WorkerBackend(seed, radius, flat);
 }

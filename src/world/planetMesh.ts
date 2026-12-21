@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FACES, faceUVToDir, type FaceId } from '../core/coordinates';
 import type { Terrain } from './terrain';
+import { applyZoneOverlay, type ZoneUniforms } from './zoneOverlay';
 
 const COLOR_LOW = new THREE.Color(0x4a7c3a);
 const COLOR_MID = new THREE.Color(0x6b6f5e);
@@ -72,6 +73,7 @@ export function buildPlanet(
   terrain: Terrain,
   planetRadius: number,
   segments: number,
+  zone?: ZoneUniforms,
 ): PlanetHandle {
   const group = new THREE.Group();
   const maskUniforms = {
@@ -102,6 +104,7 @@ export function buildPlanet(
         'void main() {\n\tif (distance(vWorldPos, uMaskCenter) < uMaskRadius) discard;',
       );
   };
+  if (zone) applyZoneOverlay(material, zone);
   const color = new THREE.Color();
 
   for (const faceId of Object.keys(FACES).map(Number) as FaceId[]) {

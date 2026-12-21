@@ -12,8 +12,14 @@ export class ChunkWorkerCore {
   private world: VoxelWorld | null = null;
 
   handle(req: ChunkRequest): ChunkResponse {
-    if (!this.world || this.world.terrain.seed !== req.seed || this.world.grid.radius !== req.radius) {
-      this.world = new VoxelWorld(req.radius, createTerrain(req.seed));
+    const flat = req.flat ?? false;
+    if (
+      !this.world ||
+      this.world.terrain.seed !== req.seed ||
+      this.world.terrain.flat !== flat ||
+      this.world.grid.radius !== req.radius
+    ) {
+      this.world = new VoxelWorld(req.radius, createTerrain(req.seed, flat));
     }
     const world = this.world;
     const t0 = performance.now();

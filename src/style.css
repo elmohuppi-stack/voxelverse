@@ -218,3 +218,64 @@ canvas {
 .menu-link:hover {
   background: rgba(140, 170, 255, 0.3);
 }
+
+.preset-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+
+.preset-btn {
+  padding: 8px 14px;
+  font: inherit;
+  color: #dfe8ff;
+  background: rgba(140, 170, 255, 0.1);
+  border: 1px solid rgba(140, 170, 255, 0.3);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.preset-btn:hover {
+  background: rgba(140, 170, 255, 0.25);
+}
+
+.preset-btn.active {
+  background: rgba(140, 170, 255, 0.35);
+  border-color: rgba(160, 190, 255, 0.8);
+}
+
+.world-seed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.world-seed-row label {
+  color: #8fa3cc;
+}
+
+.world-seed-row input {
+  width: 120px;
+  padding: 7px 10px;
+  font: inherit;
+  color: #dfe8ff;
+  background: #0a0f1c;
+  border: 1px solid rgba(140, 170, 255, 0.4);
+  border-radius: 6px;
+}
+
+.world-seed-row button {
+  padding: 8px 16px;
+  font: inherit;
+  color: #dfe8ff;
+  background: rgba(140, 170, 255, 0.15);
+  border: 1px solid rgba(140, 170, 255, 0.4);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.world-seed-row button:hover {
+  background: rgba(140, 170, 255, 0.3);
+}

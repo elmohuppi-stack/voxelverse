@@ -4,6 +4,8 @@ import type { Vec3 } from '../core/coordinates';
 
 export interface Terrain {
   readonly seed: number;
+  /** Testplanet: konstante Höhe (glatte Kugel) statt Noise. */
+  readonly flat: boolean;
   /** Höhe über der Referenzkugel in Metern. Deterministisch für (seed, dir). */
   heightAt(dir: Vec3): number;
 }
@@ -11,8 +13,11 @@ export interface Terrain {
 /**
  * Terrain-Sampling auf dem Einheits-Richtungsvektor (Entscheidung E4):
  * eine Funktion für alle Darstellungsstufen, keine Nähte an Würfelflächen-Kanten.
+ * flat=true liefert konstante Höhe 0 → vollkommen glatter Testplanet, auf dem
+ * Naht-/Crack-Fehler an den Würfelkanten nicht im Noise versteckt sind.
  */
-export function createTerrain(seed: number): Terrain {
+export function createTerrain(seed: number, flat = false): Terrain {
+  if (flat) return { seed, flat, heightAt: () => 0 };
   const noise = createNoise3D(mulberry32(seed));
 
   const fbm = (x: number, y: number, z: number, octaves: number): number => {
@@ -31,6 +36,7 @@ export function createTerrain(seed: number): Terrain {
 
   return {
     seed,
+    flat: false,
     heightAt(dir: Vec3): number {
       const continents = fbm(dir.x * 1.8, dir.y * 1.8, dir.z * 1.8, 4);
       const hills = fbm(dir.x * 6, dir.y * 6, dir.z * 6, 3);

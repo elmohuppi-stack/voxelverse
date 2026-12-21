@@ -1,6 +1,9 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
+import { classifyZone } from '../world/zoneOverlay';
 import type { WalkerInput } from '../player/walker';
 import type { FlightInput } from '../player/flight';
+
+const ZONE_LABELS = { face: 'Fläche', edge: 'Kante', corner: 'Ecke' } as const;
 
 const WALK_LABELS: [keyof WalkerInput, string][] = [
   ['forward', 'W'],
@@ -34,6 +37,8 @@ export interface HudFrameInfo {
   originDist: number;
   rebases: number;
   near: number;
+  zoneOn: boolean;
+  preset: string;
 }
 
 export class Hud {
@@ -80,6 +85,7 @@ export class Hud {
 
     const p = pose.position;
     const f = dirToFaceUV({ x: p.x, y: p.y, z: p.z });
+    const zone = classifyZone({ x: p.x, y: p.y, z: p.z }, radius);
     const labels = frame.mode === 'walk' ? WALK_LABELS : FLIGHT_LABELS;
     const flags = input as unknown as Record<string, boolean>;
     const keys = labels.map(([k, label]) => `${label}${flags[k] ? '+' : '-'}`).join(' ');
@@ -90,8 +96,9 @@ export class Hud {
       `Modus ${modeLabel}  ·  F ${frame.mode === 'walk' ? 'startet Flug' : 'nur am Boden'}  ·  L Autolandung (Flug)`,
       `Pos planet-lokal  x ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  z ${p.z.toFixed(1)}`,
       `Face ${FACE_NAMES[f.face]}  u ${f.u.toFixed(3)}  v ${f.v.toFixed(3)}`,
+      `Zone ${ZONE_LABELS[zone.kind]}  ·  Kante ${zone.edgeDist.toFixed(1)} m  ·  Ecke ${zone.cornerDist.toFixed(1)} m  ·  Overlay ${frame.zoneOn ? 'an' : 'aus'} (F4)`,
       `Höhe über Grund ${pose.altitude.toFixed(2)} m  ·  ${pose.onGround ? 'am Boden' : 'in der Luft'}`,
-      `Seed ${seed}  ·  Radius ${radius} m`,
+      `Seed ${seed}  ·  Radius ${radius} m  ·  ${frame.preset}`,
       `Origin-Distanz ${frame.originDist.toFixed(0)} m  ·  Rebases ${frame.rebases}  ·  Near ${frame.near.toFixed(2)} m`,
       `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${pose.yaw.toFixed(2)}  pitch ${pose.pitch.toFixed(2)}`,
       `Tasten  ${keys}`,

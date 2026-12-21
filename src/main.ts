@@ -4,6 +4,8 @@ import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
+import { parsePreset } from './world/presets';
+import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR } from './voxel/world';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
@@ -14,15 +16,15 @@ import { Flight, type FlightInput } from './player/flight';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 
-const SAVE_KEY = 'voxelverse-s2-v1';
-
 // Radius, in dem die Heightfield-Maske Minen-Löcher freilegt. Darüber hinaus
 // verdeckt die Voxel-Oberfläche das Heightfield von selbst (sie liegt höher).
 const MINING_MASK_M = 64;
 
 const params = new URLSearchParams(location.search);
+const preset = parsePreset(params);
+const SAVE_KEY = preset.saveKey;
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
-const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? 1000)));
+const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? preset.radius)));
 const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
 // S4: ?orbit=1 startet im Orbit (30 km), ?orbit=5000 mit eigener Höhe;
 // ?rebase=… überschreibt die Rebase-Schwelle (Spec-Richtwert 10 km, messen).
@@ -30,7 +32,7 @@ const orbitParam = params.get('orbit');
 const orbitAlt = orbitParam !== null && Number(orbitParam) >= 100 ? Number(orbitParam) : 30000;
 const rebaseThreshold = Math.max(100, Number(params.get('rebase')) || REBASE_THRESHOLD_M);
 
-const terrain = createTerrain(seed);
+const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
 const saved = localStorage.getItem(SAVE_KEY);
 if (saved) world.loadEdits(saved);
@@ -68,12 +70,17 @@ const worldRoot = new THREE.Group();
 scene.add(worldRoot);
 const originVec = new THREE.Vector3();
 
-const planet = buildPlanet(terrain, radius, segments);
+// Farb-Overlay für Würfelkanten (rot) / Ecken (gelb); F4 schaltet um.
+const zone = createZoneUniforms(radius, preset.zoneOverlay);
+let zoneOn = preset.zoneOverlay;
+
+const planet = buildPlanet(terrain, radius, segments, zone);
 worldRoot.add(planet.group);
-const landmarks = buildLandmarks(terrain, radius, spawnDir, seed, (dir) =>
-  world.groundRadiusAt(dir),
-);
-worldRoot.add(landmarks.group);
+// Testplanet bleibt merkmalslos (glatt) – Landmarks würden Nähte verdecken.
+const landmarks = preset.landmarks
+  ? buildLandmarks(terrain, radius, spawnDir, seed, (dir) => world.groundRadiusAt(dir))
+  : null;
+if (landmarks) worldRoot.add(landmarks.group);
 const spawnDirN = spawnDir.clone().normalize();
 const spawnGround = spawnDirN.clone().multiplyScalar(world.groundRadiusAt(spawnDirN));
 
@@ -83,8 +90,11 @@ const blockMaterial = new THREE.MeshStandardMaterial({
   metalness: 0,
   map: createBlockAtlas(),
 });
+applyZoneOverlay(blockMaterial, zone);
 // ?sync=1: synchrone Chunk-Generierung statt Worker (Headless-Checks/Debug).
-const backend = params.has('sync') ? new SyncBackend(seed, radius) : createBackend(seed, radius);
+const backend = params.has('sync')
+  ? new SyncBackend(seed, radius, preset.flat)
+  : createBackend(seed, radius, preset.flat);
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir);
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
@@ -168,6 +178,7 @@ function openMenu(): void {
   menu.show({
     mode,
     approach: flight.approach,
+    preset: preset.id,
     seed,
     radius,
     position: active.position,
@@ -197,6 +208,12 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'F3') {
     hud.toggle();
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'F4') {
+    zoneOn = !zoneOn;
+    zone.uZoneMix.value = zoneOn ? 1 : 0;
     e.preventDefault();
     return;
   }
@@ -349,7 +366,7 @@ renderer.setAnimationLoop(() => {
   planet.updateMask(maskCenter, maskRadius);
   // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
   // Voxel-Nahbereich den Spawn erreicht; sonst auf dem Heightfield stehen lassen.
-  landmarks.rocks.visible = manager.coveredRadius <= groundPoint.distanceTo(spawnGround);
+  if (landmarks) landmarks.rocks.visible = manager.coveredRadius <= groundPoint.distanceTo(spawnGround);
 
   // Depth-Präzision (S4): Near-Plane mit der Höhe skalieren – mit near 0.1
   // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
@@ -385,7 +402,15 @@ renderer.setAnimationLoop(() => {
       viewRadius: VIEW_RADIUS_M,
       maskRadius,
     },
-    { mode, approach: flight.approach, originDist, rebases: frame.rebases, near: camera.near },
+    {
+      mode,
+      approach: flight.approach,
+      originDist,
+      rebases: frame.rebases,
+      near: camera.near,
+      zoneOn,
+      preset: preset.label,
+    },
   );
   renderer.render(scene, camera);
 });

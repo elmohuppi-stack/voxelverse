@@ -7,6 +7,8 @@ export interface ChunkRequest {
   id: number;
   seed: number;
   radius: number;
+  /** Testplanet: glattes Terrain (konstante Höhe). Default false. */
+  flat?: boolean;
   coord: ChunkCoord;
   edits: [string, number][];
 }
