@@ -26,31 +26,60 @@ export interface MenuInfo {
   near: number;
 }
 
-type TabId = 'menu' | 'welt' | 'controls' | 'params';
+type ViewId = 'main' | 'new' | 'status' | 'controls' | 'params';
 
-const TABS: [TabId, string][] = [
-  ['menu', 'Menü'],
-  ['welt', 'Welt'],
+const TILES: [ViewId, string][] = [
+  ['new', 'Neue Welt'],
+  ['status', 'Status'],
   ['controls', 'Steuerung'],
   ['params', 'URL-Parameter'],
 ];
 
+const CONTROLS: [string, string, string][] = [
+  ['Laufen', 'WASD', 'Bewegen'],
+  ['Laufen', 'Space', 'Springen'],
+  ['Laufen', 'Shift', 'Sprinten'],
+  ['Laufen', 'Linke Maustaste', 'Abbauen'],
+  ['Laufen', 'Rechte Maustaste', 'Block setzen'],
+  ['Laufen', 'F', 'Flug starten (nur am Boden)'],
+  ['Flug', 'W / S', 'Schub vor/zurück (Blickrichtung)'],
+  ['Flug', 'A / D', 'Schub seitlich'],
+  ['Flug', 'Space / Shift', 'Hoch / runter'],
+  ['Flug', 'L', 'Autolandung zum Landepad'],
+  ['Allgemein', 'Klick ins Spiel', 'Maus fangen (Pointer-Lock)'],
+  ['Allgemein', 'F3', 'Debug-HUD oben links ein/aus'],
+  ['Allgemein', 'F4', 'Kanten-/Ecken-Markierung (rot/gelb) ein/aus'],
+  ['Allgemein', 'Esc', 'Menü öffnen/schließen (Pause)'],
+];
+
+const PARAMS: [string, string][] = [
+  ['?planet=test', 'Testplanet (200 m, glatt, Kanten/Ecken farbig)'],
+  ['?planet=small', 'Kleine Welt (300 m)'],
+  ['?planet=normal', 'Standardwelt (1 km)'],
+  ['?seed=…', 'Welt-Seed (Standard 1337)'],
+  ['?radius=…', 'Planetenradius in m (200–5000, Standard 1000)'],
+  ['?orbit=1', 'Start im Orbit (30 km) · ?orbit=5000 = eigene Höhe in m'],
+  ['?edge=1', 'Spawn 15 m vor einer Würfelkante (Naht-Check)'],
+  ['?rebase=…', 'Rebase-Schwelle in m (Standard 10 km)'],
+];
+
 /**
- * ESC-Menü: Tabs für Status, Steuerung und URL-Parameter.
- * Die Simulation pausiert, solange das Menü offen ist (main.ts).
+ * ESC-Menü im ELMOCraft-Stil: Hauptmenü mit großem Weiterspielen-Knopf und
+ * Kacheln, darunter Unterseiten (Neue Welt / Status / Steuerung / URL-Parameter)
+ * mit „‹ Zurück“. Die Simulation pausiert, solange das Menü offen ist (main.ts).
  */
 export class Menu {
   private open = false;
-  private tab: TabId = 'menu';
+  private view: ViewId = 'main';
   private selPreset: PresetId = 'normal';
   private selSpawn: SpawnId = 'surface';
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
-      if (target.id === 'menu-resume') this.hide();
-      const tab = target.closest<HTMLElement>('.menu-tab');
-      if (tab?.dataset.tab) this.selectTab(tab.dataset.tab as TabId);
+      if (target.closest('#menu-resume, #menu-continue')) this.hide();
+      const go = target.closest<HTMLElement>('[data-go]');
+      if (go?.dataset.go) this.selectView(go.dataset.go as ViewId);
       const presetBtn = target.closest<HTMLElement>('[data-preset]');
       if (presetBtn?.dataset.preset) {
         this.selPreset = presetBtn.dataset.preset as PresetId;
@@ -85,23 +114,26 @@ export class Menu {
     return this.open;
   }
 
-  private selectTab(tab: TabId): void {
-    this.tab = tab;
-    for (const btn of this.el.querySelectorAll<HTMLElement>('.menu-tab')) {
-      btn.classList.toggle('active', btn.dataset.tab === tab);
-    }
-    for (const pane of this.el.querySelectorAll<HTMLElement>('.menu-pane')) {
-      pane.classList.toggle('active', pane.dataset.pane === tab);
+  private selectView(view: ViewId): void {
+    this.view = view;
+    for (const pane of this.el.querySelectorAll<HTMLElement>('.menu-view')) {
+      pane.classList.toggle('active', pane.dataset.view === view);
     }
   }
 
   show(info: MenuInfo): void {
     this.selPreset = info.preset;
     this.selSpawn = info.spawn;
+    this.view = 'main';
     const p = info.position;
     const f = dirToFaceUV(p);
     const modeLabel =
       info.mode === 'walk' ? 'Laufen' : info.approach ? 'Flug · Autolandung' : 'Flug';
+    const spawnLabel = SPAWNS.find(([id]) => id === info.spawn)?.[1] ?? info.spawn;
+    const viewHtml = (id: ViewId, inner: string): string =>
+      `<section class="menu-view${id === this.view ? ' active' : ''}" data-view="${id}">${inner}</section>`;
+    const backHtml = (title: string): string =>
+      `<div class="menu-vhead"><button class="menu-back" data-go="main" type="button">‹ Zurück</button><h3>${title}</h3></div>`;
     this.el.innerHTML = `
       <div class="menu-panel">
         <div class="menu-head">
@@ -111,41 +143,32 @@ export class Menu {
           </div>
           <button id="menu-resume" type="button">Schließen (Esc)</button>
         </div>
-        <div class="menu-tabs">
-          ${TABS.map(
-            ([id, label]) =>
-              `<button class="menu-tab${id === this.tab ? ' active' : ''}" data-tab="${id}" type="button">${label}</button>`,
-          ).join('')}
-        </div>
         <div class="menu-body">
-          <section class="menu-pane${this.tab === 'menu' ? ' active' : ''}" data-pane="menu">
-            <p class="menu-note">Die Simulation pausiert, solange das Menü offen ist.</p>
-            <div class="menu-grid">
-              <span>Modus</span><span>${modeLabel}</span>
-              <span>Welt</span><span>${PRESETS[info.preset].label}</span>
-              <span>Startpunkt</span><span>${SPAWNS.find(([id]) => id === info.spawn)?.[1] ?? info.spawn}</span>
-              <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
-              <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
-              <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
-              <span>Höhe über Grund</span><span>${info.altitude.toFixed(2)} m</span>
-              <span>Chunks</span><span>${info.chunks}/${info.wanted} · Edits ${info.edits}</span>
-              <span>Origin-Distanz</span><span>${info.originDist.toFixed(0)} m · Rebases ${info.rebases}</span>
-              <span>Near-Plane</span><span>${info.near.toFixed(2)} m</span>
-            </div>
-            <div class="menu-buttons">
-              <a class="menu-link" href="https://games.elmarhepp.de/">Zur Games-Übersicht ↗</a>
-            </div>
-          </section>
-          <section class="menu-pane${this.tab === 'welt' ? ' active' : ''}" data-pane="welt">
-            <h3>Welt wählen</h3>
+          ${viewHtml(
+            'main',
+            `
+            <button id="menu-continue" class="menu-big" type="button">
+              Weiterspielen
+              <span class="menu-big-meta">${PRESETS[info.preset].label} · Seed ${info.seed} · ${modeLabel}</span>
+            </button>
+            <div class="menu-tiles">
+              ${TILES.map(([id, label]) => `<button class="menu-tile" data-go="${id}" type="button">${label}</button>`).join('')}
+              <a class="menu-tile wide home" href="https://games.elmarhepp.de/">Zur Spieleübersicht ↗</a>
+            </div>`,
+          )}
+          ${viewHtml(
+            'new',
+            `
+            ${backHtml('Neue Welt')}
             <p class="menu-note">Der Testplanet ist klein und vollkommen glatt; Würfelkanten (rot) und Ecken (gelb) sind farbig markiert – ideal für Naht-Checks. F4 schaltet die Markierung um.</p>
+            <h4>Welt wählen</h4>
             <div class="preset-row">
               ${PRESET_ORDER.map(
                 (id) =>
                   `<button type="button" data-preset="${id}" class="preset-btn${id === this.selPreset ? ' active' : ''}">${PRESETS[id].label}</button>`,
               ).join('')}
             </div>
-            <h3>Startpunkt</h3>
+            <h4>Startpunkt</h4>
             <div class="preset-row">
               ${SPAWNS.map(
                 ([id, label]) =>
@@ -158,41 +181,46 @@ export class Menu {
               <input id="world-seed" type="number" value="${info.seed}" min="0" step="1" />
               <button id="world-start" type="button">Welt starten</button>
             </div>
-            <p class="menu-note">Wechsel lädt die Seite neu. Edits bleiben pro Welt gespeichert.</p>
-          </section>
-          <section class="menu-pane${this.tab === 'controls' ? ' active' : ''}" data-pane="controls">
-            <h3>Laufen</h3>
-            <ul>
-              <li>WASD bewegen · Space springen · Shift sprinten</li>
-              <li>LMB abbauen · RMB setzen</li>
-              <li>F Flug starten (nur am Boden)</li>
-            </ul>
-            <h3>Flug</h3>
-            <ul>
-              <li>W/S Schub in Blickrichtung · A/D seitlich</li>
-              <li>Space hoch · Shift runter</li>
-              <li>L Autolandung zum Landepad</li>
-            </ul>
-            <h3>Allgemein</h3>
-            <ul>
-              <li>Klick ins Spiel: Maus fangen (Pointer-Lock)</li>
-              <li>F3 Debug-HUD oben links ein/aus</li>
-              <li>F4 Kanten-/Ecken-Markierung (rot/gelb) ein/aus</li>
-              <li>Esc Menü öffnen/schließen (Pause)</li>
-            </ul>
-          </section>
-          <section class="menu-pane${this.tab === 'params' ? ' active' : ''}" data-pane="params">
-            <h3>Start-Parameter</h3>
-            <ul>
-              <li><code>?planet=test</code> Testplanet (200 m, glatt, Kanten/Ecken farbig) · <code>?planet=small</code> 300 m · <code>?planet=normal</code> 1 km</li>
-              <li><code>?seed=…</code> Welt-Seed (Standard 1337)</li>
-              <li><code>?radius=…</code> Planetenradius in m (200–5000, Standard 1000)</li>
-              <li><code>?orbit=1</code> Start im Orbit (30 km) · <code>?orbit=5000</code> eigene Höhe in m</li>
-              <li><code>?edge=1</code> Spawn 15 m vor einer Würfelkante (Naht-Check)</li>
-              <li><code>?rebase=…</code> Rebase-Schwelle in m (Standard 10 km)</li>
-            </ul>
-            <p class="menu-note">Parameter wirken nur beim Laden der Seite.</p>
-          </section>
+            <p class="menu-note">Wechsel lädt die Seite neu. Edits bleiben pro Welt gespeichert.</p>`,
+          )}
+          ${viewHtml(
+            'status',
+            `
+            ${backHtml('Status')}
+            <p class="menu-note">Die Simulation pausiert, solange das Menü offen ist.</p>
+            <div class="menu-grid">
+              <span>Modus</span><span>${modeLabel}</span>
+              <span>Welt</span><span>${PRESETS[info.preset].label}</span>
+              <span>Startpunkt</span><span>${spawnLabel}</span>
+              <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
+              <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
+              <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
+              <span>Höhe über Grund</span><span>${info.altitude.toFixed(2)} m</span>
+              <span>Chunks</span><span>${info.chunks}/${info.wanted} · Edits ${info.edits}</span>
+              <span>Origin-Distanz</span><span>${info.originDist.toFixed(0)} m · Rebases ${info.rebases}</span>
+              <span>Near-Plane</span><span>${info.near.toFixed(2)} m</span>
+            </div>`,
+          )}
+          ${viewHtml(
+            'controls',
+            `
+            ${backHtml('Steuerung')}
+            <table class="menu-keys">
+              ${CONTROLS.map(
+                ([group, key, desc], i) =>
+                  `${i === 0 || CONTROLS[i - 1][0] !== group ? `<tr class="menu-keys-group"><td colspan="2">${group}</td></tr>` : ''}<tr><td>${key}</td><td>${desc}</td></tr>`,
+              ).join('')}
+            </table>`,
+          )}
+          ${viewHtml(
+            'params',
+            `
+            ${backHtml('URL-Parameter')}
+            <table class="menu-keys">
+              ${PARAMS.map(([param, desc]) => `<tr><td><code>${param}</code></td><td>${desc}</td></tr>`).join('')}
+            </table>
+            <p class="menu-note menu-note-tail">Parameter wirken nur beim Laden der Seite. Schneller zum Ziel: „Neue Welt“ im Menü.</p>`,
+          )}
         </div>
       </div>`;
     this.el.classList.remove('hidden');
