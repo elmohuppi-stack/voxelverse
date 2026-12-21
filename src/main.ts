@@ -14,7 +14,7 @@ import { cellAt } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
 import { Flight, type FlightInput } from './player/flight';
 import { Hud } from './ui/hud';
-import { Menu } from './ui/menu';
+import { Menu, type SpawnId } from './ui/menu';
 
 // Radius, in dem die Heightfield-Maske Minen-Löcher freilegt. Darüber hinaus
 // verdeckt die Voxel-Oberfläche das Heightfield von selbst (sie liegt höher).
@@ -31,6 +31,8 @@ const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
 const orbitParam = params.get('orbit');
 const orbitAlt = orbitParam !== null && Number(orbitParam) >= 100 ? Number(orbitParam) : 30000;
 const rebaseThreshold = Math.max(100, Number(params.get('rebase')) || REBASE_THRESHOLD_M);
+// Startpunkt für die Welt-Auswahl im ESC-Menü (Oberfläche / Orbit / Würfelkante).
+const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edge' : 'surface';
 
 const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
@@ -179,6 +181,7 @@ function openMenu(): void {
     mode,
     approach: flight.approach,
     preset: preset.id,
+    spawn,
     seed,
     radius,
     position: active.position,

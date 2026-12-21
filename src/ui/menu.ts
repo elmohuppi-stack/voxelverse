@@ -1,10 +1,19 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
 import { PRESETS, PRESET_ORDER, type PresetId } from '../world/presets';
 
+export type SpawnId = 'surface' | 'orbit' | 'edge';
+
+const SPAWNS: [SpawnId, string][] = [
+  ['surface', 'Oberfläche'],
+  ['orbit', 'Orbit (30 km)'],
+  ['edge', 'Würfelkante'],
+];
+
 export interface MenuInfo {
   mode: 'walk' | 'flight';
   approach: boolean;
   preset: PresetId;
+  spawn: SpawnId;
   seed: number;
   radius: number;
   position: { x: number; y: number; z: number };
@@ -34,6 +43,7 @@ export class Menu {
   private open = false;
   private tab: TabId = 'menu';
   private selPreset: PresetId = 'normal';
+  private selSpawn: SpawnId = 'surface';
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
@@ -48,15 +58,27 @@ export class Menu {
           b.classList.toggle('active', b.dataset.preset === this.selPreset);
         }
       }
+      const spawnBtn = target.closest<HTMLElement>('[data-spawn]');
+      if (spawnBtn?.dataset.spawn) {
+        this.selSpawn = spawnBtn.dataset.spawn as SpawnId;
+        for (const b of this.el.querySelectorAll<HTMLElement>('[data-spawn]')) {
+          b.classList.toggle('active', b.dataset.spawn === this.selSpawn);
+        }
+      }
       if (target.closest('#world-start')) this.startWorld();
     });
   }
 
-  /** Weltwechsel: sauberer Oberflächen-Start mit gewähltem Preset + Seed (Reload). */
+  /** Weltwechsel: sauberer Start mit gewähltem Preset + Seed + Startpunkt (Reload). */
   private startWorld(): void {
     const input = this.el.querySelector<HTMLInputElement>('#world-seed');
     const seed = Number(input?.value ?? 1337) >>> 0;
-    location.search = `?planet=${this.selPreset}&seed=${seed}`;
+    const p = new URLSearchParams();
+    p.set('planet', this.selPreset);
+    p.set('seed', String(seed));
+    if (this.selSpawn === 'orbit') p.set('orbit', '1');
+    else if (this.selSpawn === 'edge') p.set('edge', '1');
+    location.search = `?${p.toString()}`;
   }
 
   get isOpen(): boolean {
@@ -75,6 +97,7 @@ export class Menu {
 
   show(info: MenuInfo): void {
     this.selPreset = info.preset;
+    this.selSpawn = info.spawn;
     const p = info.position;
     const f = dirToFaceUV(p);
     const modeLabel =
@@ -100,6 +123,7 @@ export class Menu {
             <div class="menu-grid">
               <span>Modus</span><span>${modeLabel}</span>
               <span>Welt</span><span>${PRESETS[info.preset].label}</span>
+              <span>Startpunkt</span><span>${SPAWNS.find(([id]) => id === info.spawn)?.[1] ?? info.spawn}</span>
               <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
               <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
               <span>Face</span><span>${FACE_NAMES[f.face]} · u ${f.u.toFixed(3)} · v ${f.v.toFixed(3)}</span>
@@ -121,12 +145,20 @@ export class Menu {
                   `<button type="button" data-preset="${id}" class="preset-btn${id === this.selPreset ? ' active' : ''}">${PRESETS[id].label}</button>`,
               ).join('')}
             </div>
+            <h3>Startpunkt</h3>
+            <div class="preset-row">
+              ${SPAWNS.map(
+                ([id, label]) =>
+                  `<button type="button" data-spawn="${id}" class="preset-btn${id === this.selSpawn ? ' active' : ''}">${label}</button>`,
+              ).join('')}
+            </div>
+            <p class="menu-note">Orbit startet im Flugmodus (30 km) · Würfelkante spawnt 15 m vor einer Kante (Naht-Check) · Oberfläche = Laufmodus am Spawn.</p>
             <div class="world-seed-row">
               <label for="world-seed">Seed</label>
               <input id="world-seed" type="number" value="${info.seed}" min="0" step="1" />
               <button id="world-start" type="button">Welt starten</button>
             </div>
-            <p class="menu-note">Wechsel lädt die Seite neu (Start an der Oberfläche). Edits bleiben pro Welt gespeichert.</p>
+            <p class="menu-note">Wechsel lädt die Seite neu. Edits bleiben pro Welt gespeichert.</p>
           </section>
           <section class="menu-pane${this.tab === 'controls' ? ' active' : ''}" data-pane="controls">
             <h3>Laufen</h3>
