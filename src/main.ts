@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
+import { maskRadii } from './core/maskMetric';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
@@ -22,6 +23,9 @@ const SAVE_KEY = preset.saveKey;
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
 const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? preset.radius)));
 const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
+// Stitching: Breite des Heightfield-Blend-Rings am Rand der Voxel-Abdeckung,
+// in Bogenmetern (maskRadii rechnet sie in Sehnenlänge für das Uniform um).
+const BLEND_RING_M = 24;
 // S4: ?orbit=1 startet im Orbit (30 km), ?orbit=5000 mit eigener Höhe;
 // ?rebase=… überschreibt die Rebase-Schwelle (Spec-Richtwert 10 km, messen).
 const orbitParam = params.get('orbit');
@@ -356,15 +360,17 @@ renderer.setAnimationLoop(() => {
   const dir = active.position.clone().normalize();
   const groundPoint = dir.multiplyScalar(world.groundRadiusAt(dir));
   const maskCenter = frame.toRender(groundPoint);
-  // Maske exakt = lückenlose Voxel-Abdeckung: dort wird das Heightfield verworfen
-  // (kein Overlap/Z-Fight, Minen-Löcher zeigen Bedrock statt glatter Kugel). Nie
-  // größer als covered, sonst Loch bis zum Himmel. Außerhalb blendet das
-  // Heightfield per Vertex-Displacement von Block-Oberkante auf glatt (Stitching).
-  const maskRadius = params.has('nomask') ? 0 : manager.coveredRadius;
-  planet.updateMask(maskCenter, maskRadius, groundPoint);
+  // Maske = lückenlose Voxel-Abdeckung, aber in der Metrik des Shaders:
+  // coveredRadius ist Planar-Maß der Face-Grid-Ebene, planetMesh vergleicht
+  // Sehnenlänge zum Bodenpunkt. Unumgerechnet frisst die Maske auf kleinen
+  // Planeten einen Ring außerhalb der Abdeckung (Orbit: Sägezahn + Himmelsloch).
+  // Zu klein ist harmlos (Voxel-Top verdeckt das Heightfield), zu groß nicht.
+  const mask = maskRadii(radius, manager.playerRhoFromFaceCenter, manager.coveredRadius, BLEND_RING_M);
+  const maskRadius = params.has('nomask') ? 0 : mask.maskChordM;
+  planet.updateMask(maskCenter, maskRadius, groundPoint, mask.blendChordM);
   // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
   // Voxel-Nahbereich den Spawn erreicht; sonst auf dem Heightfield stehen lassen.
-  if (landmarks) landmarks.rocks.visible = manager.coveredRadius <= groundPoint.distanceTo(spawnGround);
+  if (landmarks) landmarks.rocks.visible = mask.maskChordM <= groundPoint.distanceTo(spawnGround);
 
   // Depth-Präzision (S4): Near-Plane mit der Höhe skalieren – mit near 0.1
   // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
@@ -399,6 +405,7 @@ renderer.setAnimationLoop(() => {
       builtPerSec: ms.builtPerSec,
       viewRadius: VIEW_RADIUS_M,
       maskRadius,
+      maskArcM: mask.arcM,
     },
     {
       mode,

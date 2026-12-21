@@ -74,6 +74,7 @@ export class ChunkManager {
   private surfaceCols: SurfaceColumn[] = [];
   private covered = 0;
   private reach = VIEW_RADIUS_M + STREAM_MARGIN;
+  private playerRho = 0;
   private colRange = new Map<string, { sMin: number; sMax: number }>();
 
   constructor(
@@ -95,6 +96,9 @@ export class ChunkManager {
     const c = cellAt(this.g, scale(playerPos, 1));
     const u = c.i + 0.5;
     const v = c.j + 0.5;
+    // Planar-Abstand des Spielers vom Face-Mittelpunkt (Meter) – nötig, um die
+    // Planar-Abdeckung in Bogen-/Sehnenmaß für die Heightfield-Maske umzurechnen.
+    this.playerRho = Math.hypot(u - this.g.half, v - this.g.half);
     const reach = VIEW_RADIUS_M + STREAM_MARGIN;
     this.reach = reach;
 
@@ -196,6 +200,11 @@ export class ChunkManager {
 
   get coveredRadius(): number {
     return this.covered;
+  }
+
+  /** Planar-Abstand (m) vom Face-Mittelpunkt, aus der letzten `update`-Position. */
+  get playerRhoFromFaceCenter(): number {
+    return this.playerRho;
   }
 
   /** Chunk des Cells + alle angrenzenden Chunks neu meshen (Edit an Grenzen). */

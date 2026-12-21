@@ -72,6 +72,8 @@ export class Hud {
       builtPerSec: number;
       viewRadius: number;
       maskRadius: number;
+      /** Voxel-Abdeckung in Bogenmetern (maskMetric) – gegen `maskRadius` (Sehne). */
+      maskArcM: number;
     },
     frame: HudFrameInfo,
   ): void {
@@ -102,7 +104,7 @@ export class Hud {
       `Origin-Distanz ${frame.originDist.toFixed(0)} m  ·  Rebases ${frame.rebases}  ·  Near ${frame.near.toFixed(2)} m`,
       `Maus-Lock ${locked ? 'ja' : 'nein'}  ·  yaw ${pose.yaw.toFixed(2)}  pitch ${pose.pitch.toFixed(2)}`,
       `Tasten  ${keys}`,
-      `Chunks ${stats.chunks}/${stats.wanted}  ·  Edits ${stats.edits}  ·  Voxel-Radius ${stats.viewRadius} m  ·  Maske ${stats.maskRadius.toFixed(0)} m`,
+      `Chunks ${stats.chunks}/${stats.wanted}  ·  Edits ${stats.edits}  ·  Voxel-Radius ${stats.viewRadius} m  ·  Maske ${stats.maskRadius.toFixed(0)} m (Sehne)  ·  Bogen ${stats.maskArcM.toFixed(0)} m`,
       `Worker  Queue ${stats.queued}  ·  inFlight ${stats.inFlight}  ·  ${stats.builtPerSec} Chunks/s`,
       `Gen ⌀ ${stats.genAvgMs.toFixed(1)} ms  ·  max ${stats.genMaxMs.toFixed(1)} ms  (Budget 10 ms/32³)`,
     ].join('\n');

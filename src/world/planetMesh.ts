@@ -59,11 +59,16 @@ function heightColor(h: number, out: THREE.Color): void {
 
 export interface PlanetHandle {
   group: THREE.Group;
-  /** Blendet das grobe Heightfield im Nahbereich aus, damit Voxel-Edits (Minen-Löcher) nicht die glatte Kugel freilegen. */
+  /**
+   * Blendet das grobe Heightfield im Nahbereich aus, damit Voxel-Edits (Minen-Löcher)
+   * nicht die glatte Kugel freilegen. Beide Radien sind Sehnenlängen (3D-Abstand zum
+   * Bodenpunkt) – Umrechnung aus der Planar-Abdeckung via `core/maskMetric.ts`.
+   */
   updateMask(
     center: { x: number; y: number; z: number },
     radius: number,
     centerLocal?: { x: number; y: number; z: number },
+    blendRing?: number,
   ): void;
 }
 
@@ -182,9 +187,10 @@ export function buildPlanet(
 
   return {
     group,
-    updateMask(center, radius, centerLocal) {
+    updateMask(center, radius, centerLocal, blendRing) {
       maskUniforms.uMaskCenter.value.set(center.x, center.y, center.z);
       maskUniforms.uMaskRadius.value = radius;
+      if (blendRing !== undefined) maskUniforms.uBlendRing.value = blendRing;
       if (centerLocal) maskUniforms.uMaskCenterLocal.value.set(centerLocal.x, centerLocal.y, centerLocal.z);
     },
   };
