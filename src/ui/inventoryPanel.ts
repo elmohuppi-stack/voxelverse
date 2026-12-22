@@ -26,6 +26,18 @@ export interface InventoryPanel {
 const CELL = 44;
 const SLOT = CELL - 4;
 
+/** Lange Namen passen nicht in ein Slot-Feld und werden zweizeilig getrennt. */
+const SLOT_NAMES: Record<string, string> = {
+  Werkbank: 'Werk-\nbank',
+  Spitzhacke: 'Spitz-\nhacke',
+  Schaufel: 'Schau-\nfel',
+  Blaupause: 'Blau-\npause',
+};
+const slotName = (id: number): string => {
+  const name = ITEM_NAMES[id] ?? '?';
+  return SLOT_NAMES[name] ?? name;
+};
+
 export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps): InventoryPanel {
   const { inv } = deps;
   const el = document.createElement('div');
@@ -37,7 +49,7 @@ export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps
   box.style.cssText =
     'background:#c6c6c6;border:3px solid #fff;border-right-color:#555;border-bottom-color:#555;' +
     'padding:14px;position:relative;user-select:none;width:max-content;max-width:94vw;box-sizing:border-box;' +
-    'display:flex;gap:16px';
+    'display:flex;flex-wrap:wrap;gap:16px;max-height:94vh;overflow:auto';
   el.append(box);
   root.append(el);
 
@@ -66,8 +78,9 @@ export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps
     if (s) {
       d.style.background = hue(s.id);
       const label = document.createElement('span');
-      label.textContent = ITEM_NAMES[s.id] ?? '?';
-      label.style.padding = '2px';
+      label.textContent = slotName(s.id);
+      // Bei Mengenangabe etwas höher, damit die Zahl den Namen nicht verdeckt.
+      label.style.cssText = `white-space:pre-line;padding-bottom:${s.n > 1 ? 8 : 0}px`;
       d.append(label);
       if (s.n > 1) {
         const n = document.createElement('span');
@@ -234,7 +247,8 @@ export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps
     cursorEl.replaceChildren();
     cursorEl.style.background = hue(cursor.id);
     const label = document.createElement('span');
-    label.textContent = ITEM_NAMES[cursor.id] ?? '?';
+    label.textContent = slotName(cursor.id);
+    label.style.whiteSpace = 'pre-line';
     cursorEl.append(label);
     if (cursor.n > 1) {
       const n = document.createElement('span');
