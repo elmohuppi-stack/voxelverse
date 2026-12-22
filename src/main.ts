@@ -5,6 +5,7 @@ import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
 import { buildSky } from './world/sky';
+import { applyVoxelFade, voxelFade } from './world/voxelFade';
 import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
@@ -161,7 +162,9 @@ const originVec = new THREE.Vector3();
 const zone = createZoneUniforms(radius, preset.zoneOverlay);
 let zoneOn = preset.zoneOverlay;
 
-const planet = buildPlanet(terrain, radius, segments, zone);
+// Voxel nur in Bodennähe; aus der Höhe zeigt allein das Heightfield den Planeten.
+const fade = { uVoxelFade: { value: 1 } };
+const planet = buildPlanet(terrain, radius, segments, zone, fade);
 worldRoot.add(planet.group);
 // Testplanet bleibt merkmalslos (glatt) – Landmarks würden Nähte verdecken.
 const landmarks = preset.landmarks
@@ -215,6 +218,7 @@ const blockMaterial = new THREE.MeshStandardMaterial({
   map: createBlockAtlas(),
 });
 applyZoneOverlay(blockMaterial, zone);
+applyVoxelFade(blockMaterial, fade);
 // ?sync=1: synchrone Chunk-Generierung statt Worker (Headless-Checks/Debug).
 const backend = params.has('sync')
   ? new SyncBackend(seed, radius, preset.flat)
@@ -847,6 +851,9 @@ renderer.setAnimationLoop(() => {
   onboardLastPos.copy(walker.position);
   const alt = active.altitude;
   manager.update(active.position);
+  fade.uVoxelFade.value = voxelFade(alt);
+  // Ganz ausgeblendet: Zeichenaufrufe sparen (neu geladene Chunks verwirft der Shader).
+  blockMaterial.visible = fade.uVoxelFade.value > 0;
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
   // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
   const dir = active.position.clone().normalize();

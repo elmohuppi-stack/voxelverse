@@ -178,3 +178,27 @@ describe('Flight (S4-Testvehikel)', () => {
     expect(second.flight.velocity.length()).toBeGreaterThan(4);
   });
 });
+
+describe('Flight – Kamera im Anflug', () => {
+  it('dreht sich von 30 km bis zum Aufsetzen ohne Sprünge', () => {
+    const world = new VoxelWorld(1000, createTerrain(1337));
+    const flight = new Flight((d) => world.groundRadiusAt(d), 1000);
+    const spawn = new THREE.Vector3(0.2, 1, 0.1).normalize();
+    flight.startInOrbit(spawn, 30000, 0);
+    flight.beginApproach(spawn);
+    const camera = new THREE.PerspectiveCamera();
+    const prev = new THREE.Quaternion();
+    const idle = { forward: false, back: false, left: false, right: false, up: false, down: false };
+    let maxDeg = 0;
+    for (let frame = 0; frame < 3000 && !flight.landed; frame++) {
+      flight.update(1 / 120, idle);
+      flight.update(1 / 120, idle);
+      flight.applyToCamera(camera);
+      if (frame > 0) maxDeg = Math.max(maxDeg, THREE.MathUtils.radToDeg(prev.angleTo(camera.quaternion)));
+      prev.copy(camera.quaternion);
+    }
+    expect(flight.landed).toBe(true);
+    expect(maxDeg).toBeLessThan(3);
+    expect(flight.pitch).toBeGreaterThan(-0.5); // Aufsetzen mit Blick nach vorn
+  });
+});

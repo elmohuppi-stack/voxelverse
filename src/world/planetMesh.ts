@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FACES, faceUVToDir, type FaceId } from '../core/coordinates';
 import type { Terrain } from './terrain';
+import { DITHER_GLSL, type FadeUniforms } from './voxelFade';
 import { applyZoneOverlay, type ZoneUniforms } from './zoneOverlay';
 
 const COLOR_LOW = new THREE.Color(0x4a7c3a);
@@ -83,6 +84,8 @@ export function buildPlanet(
   planetRadius: number,
   segments: number,
   zone?: ZoneUniforms,
+  /** Anteil der Voxel im Nahbereich (voxelFade); ohne Angabe maskiert die Kugel voll. */
+  fade: FadeUniforms = { uVoxelFade: { value: 1 } },
 ): PlanetHandle {
   const group = new THREE.Group();
   const maskUniforms = {
@@ -105,6 +108,7 @@ export function buildPlanet(
     shader.uniforms.uMaskCenterLocal = maskUniforms.uMaskCenterLocal;
     shader.uniforms.uRadius = maskUniforms.uRadius;
     shader.uniforms.uBlendRing = maskUniforms.uBlendRing;
+    shader.uniforms.uVoxelFade = fade.uVoxelFade;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -126,11 +130,11 @@ export function buildPlanet(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenter;\nuniform float uMaskRadius;',
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenter;\nuniform float uMaskRadius;\nuniform float uVoxelFade;\n' + DITHER_GLSL,
       )
       .replace(
         'void main() {',
-        'void main() {\n\tif (distance(vWorldPos, uMaskCenter) < uMaskRadius) discard;',
+        'void main() {\n\tif (distance(vWorldPos, uMaskCenter) < uMaskRadius && fadeDither() < uVoxelFade) discard;',
       );
   };
   if (zone) applyZoneOverlay(material, zone);

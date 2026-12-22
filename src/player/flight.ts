@@ -20,6 +20,12 @@ const TAKEOFF_SPEED = 15;
 const APPROACH_CONVERGE = 2;
 const APPROACH_MIN_DESCENT = 2;
 const MAX_PITCH = Math.PI / 2 - 0.02;
+// Kameraführung der Auto-Landung: weich nachführen; unter FLARE_ALT_M richtet sich der
+// Blick auf LANDING_PITCH auf, damit man nicht auf die eigenen Füße schauend aufsetzt.
+const AIM_RESPONSE = 4;
+const AIM_MIN_OFFSET_M = 5;
+const FLARE_ALT_M = 60;
+const LANDING_PITCH = -0.2;
 
 /**
  * S4-Testvehikel für Orbit → Landung (kein Phase-2-Schiff): Arcade-Freiflug
@@ -107,7 +113,12 @@ export class Flight {
   applyToCamera(camera: THREE.PerspectiveCamera): void {
     this.basis();
     camera.position.copy(this.position);
-    camera.up.copy(this.up);
+    // Bild-Oben senkrecht zur Blickrichtung: auch beim Blick senkrecht nach unten
+    // eindeutig (mit der Flächennormale als Oben wäre lookAt dort unbestimmt).
+    camera.up
+      .copy(this.up)
+      .multiplyScalar(Math.cos(this.pitch))
+      .addScaledVector(this.forward, -Math.sin(this.pitch));
     const lookDir = this.forward
       .clone()
       .multiplyScalar(Math.cos(this.pitch))
@@ -170,15 +181,33 @@ export class Flight {
     const descent = Math.max(APPROACH_MIN_DESCENT, Math.min(MAX_SPEED, alt * SPEED_PER_ALT));
     this.position.addScaledVector(dir, -descent * dt);
     this.velocity.copy(dir).multiplyScalar(-descent);
-    // Kamera auf den Zielpunkt ausrichten.
-    const target = this.desired
-      .copy(this.targetDir)
-      .multiplyScalar(this.groundRadiusAt(this.targetDir) + EYE_HEIGHT);
-    const look = target.sub(this.position).normalize();
-    this.basis();
-    this.yaw = Math.atan2(look.dot(this.east), look.dot(this.north));
-    this.pitch = Math.asin(Math.max(-1, Math.min(1, look.dot(this.up))));
+    this.aimAtTarget(dt, alt);
     this.checkTouchdown();
+  }
+
+  /**
+   * Blick zum Ziel. Die Drehung (yaw) folgt nur, solange das Ziel seitlich liegt:
+   * senkrecht darüber ist sie unbestimmt und sprang mit den Rundungsresten jedes
+   * Bild um bis zu 180° (Wackeln im Anflug).
+   */
+  private aimAtTarget(dt: number, alt: number): void {
+    this.basis();
+    const offset = this.desired
+      .copy(this.targetDir)
+      .multiplyScalar(this.position.length())
+      .sub(this.position);
+    offset.addScaledVector(this.up, -offset.dot(this.up));
+    const horizontal = offset.length();
+    const blend = 1 - Math.exp(-AIM_RESPONSE * dt);
+    if (horizontal > AIM_MIN_OFFSET_M) {
+      const yaw = Math.atan2(offset.dot(this.east), offset.dot(this.north));
+      const turn = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
+      this.yaw += turn * blend;
+    }
+    const toTarget = -Math.atan2(Math.max(0, alt), horizontal);
+    const flare = Math.min(1, Math.max(0, alt / FLARE_ALT_M));
+    const pitch = LANDING_PITCH + (toTarget - LANDING_PITCH) * flare;
+    this.pitch += (Math.max(-MAX_PITCH, pitch) - this.pitch) * blend;
   }
 
   private checkTouchdown(): void {
