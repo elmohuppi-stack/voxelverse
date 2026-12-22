@@ -28,8 +28,7 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
   const arrow = document.createElement('span');
   arrow.className = 'arrow';
   arrow.textContent = '↑';
-  const dirText = document.createElement('span');
-  scan.append(arrow, dirText, scanText);
+  scan.append(arrow, scanText);
   root.append(craft, scan, hotbar);
 
   let scanUntil = 0;
@@ -74,10 +73,8 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
       scan.hidden = false;
       const found = result.count > 0;
       arrow.hidden = !found;
-      dirText.hidden = !found;
-      scanText.textContent = found
-        ? `${result.count} Erzblöcke im Umkreis von ${radius} m`
-        : `Scan (${radius} m): kein Erz`;
+      // Bei Fund füllt pointScan den Text, damit nur eine Angabe dasteht.
+      if (!found) scanText.textContent = `Scan (${radius} m): kein Erz`;
       scanUntil = performance.now() + 10000;
     },
 
@@ -90,11 +87,15 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
             ? `${-verticalM} m tiefer`
             : `${verticalM} m höher`;
       // Direkt über/unter dem Spieler zeigt der Pfeil die Höhe statt der Richtung.
-      arrow.textContent = below && verticalM < 0 ? '↓' : '↑';
-      arrow.style.transform = below ? 'none' : `rotate(${bearingRad}rad)`;
-      dirText.textContent = below
+      const glyph = below && verticalM < 0 ? '↓' : '↑';
+      const transform = below ? 'none' : `rotate(${bearingRad.toFixed(2)}rad)`;
+      const text = below
         ? `Nächstes Erz: direkt bei dir, ${height}`
         : `Nächstes Erz: ${bearingLabel(bearingRad)}, ${Math.round(horizontalM)} m, ${height}`;
+      // Läuft jedes Bild: DOM nur anfassen, wenn sich etwas ändert.
+      if (arrow.textContent !== glyph) arrow.textContent = glyph;
+      if (arrow.style.transform !== transform) arrow.style.transform = transform;
+      if (scanText.textContent !== text) scanText.textContent = text;
     },
 
     scanVisible: () => !scan.hidden,

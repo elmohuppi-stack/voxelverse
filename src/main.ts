@@ -374,8 +374,16 @@ const SCAN_RADIUS = 16;
 /** Zelle des zuletzt gefundenen nächsten Erzes, Ziel der Richtungsanzeige. */
 let scanTarget: ReturnType<typeof cellAt> | null = null;
 
+/**
+ * Zelle, in der der Körper steht. Die Füße liegen genau auf einer Blockgrenze,
+ * dort springt k von Bild zu Bild; deshalb einen halben Block höher messen.
+ */
+function bodyCell() {
+  return cellAt(world.grid, walker.position.clone().addScaledVector(walker.position.clone().normalize(), 0.5));
+}
+
 function scanOre() {
-  const c = cellAt(world.grid, walker.position);
+  const c = bodyCell();
   const res = scanBlocks(
     (dk, di, dj) => world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk),
     ORE,
@@ -407,7 +415,7 @@ function updateScanPointer(): void {
   invUi.pointScan(
     relativeBearing(up, right, toTarget),
     horizontal,
-    k - cellAt(world.grid, walker.position).k,
+    k - bodyCell().k,
   );
 }
 

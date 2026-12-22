@@ -423,9 +423,6 @@ table.menu-keys {
   line-height: 1;
   color: #ffd34d;
 }
-#inv .scan span:last-child {
-  opacity: 0.65;
-}
 #inv [hidden] {
   display: none;
 }
