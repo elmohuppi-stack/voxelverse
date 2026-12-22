@@ -518,7 +518,7 @@ function handleItemKey(code: string): boolean {
     const n = Number(digit[1]) - 1;
     if (craftOpen) {
       const recipe = RECIPES[n];
-      if (recipe && nearWorkbench() && recipe.needsWorkbench && inv.craft(recipe)) {
+      if (recipe && (!recipe.needsWorkbench || nearWorkbench()) && inv.craft(recipe)) {
         scheduleSave();
         sounds.play('craft');
         onboarding.mark('craft');

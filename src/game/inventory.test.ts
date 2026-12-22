@@ -68,3 +68,17 @@ describe('Blaupausen-Rezept', () => {
     expect(inv.count(ITEM_CRATE)).toBe(1);
   });
 });
+
+describe('Werkbank-Rezept', () => {
+  it('stellt eine Werkbank aus 4 Stein her, ohne Werkbank in der Nähe', () => {
+    const recipe = RECIPES.find((r) => r.id === 'werkbank')!;
+    expect(recipe.needsWorkbench).toBe(false);
+    const inv = new Inventory();
+    inv.add(STONE, 3);
+    expect(inv.craft(recipe)).toBe(false);
+    inv.add(STONE, 1);
+    expect(inv.craft(recipe)).toBe(true);
+    expect(inv.count(WORKBENCH)).toBe(1);
+    expect(inv.count(STONE)).toBe(0);
+  });
+});

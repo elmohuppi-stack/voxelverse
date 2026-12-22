@@ -17,13 +17,20 @@ export interface Recipe {
   name: string;
   inputs: [number, number][];
   output: [number, number];
-  /** Herstellung nur in Reichweite einer Werkbank. */
-  needsWorkbench: true;
+  /** Herstellung nur in Reichweite einer Werkbank (false = überall, z. B. die erste Werkbank). */
+  needsWorkbench: boolean;
   /** Rezept wird erst durch eine gefundene Blaupause freigeschaltet. */
   requiresBlueprint?: boolean;
 }
 
 export const RECIPES: Recipe[] = [
+  {
+    id: 'werkbank',
+    name: '4 Stein → 1 Werkbank (überall)',
+    inputs: [[STONE, 4]],
+    output: [WORKBENCH, 1],
+    needsWorkbench: false,
+  },
   {
     id: 'barren',
     name: '2 Erz → 1 Barren',
