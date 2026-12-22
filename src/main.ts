@@ -9,7 +9,8 @@ import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
-import { Inventory } from './game/inventory';
+import { Inventory, ITEM_INGOT } from './game/inventory';
+import { breakTime, MiningState } from './game/mining';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
@@ -269,10 +270,8 @@ menu.onImport = (text) => {
 const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
-const HINT_WALK =
-  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · I Inventar · RMB auf Werkbank = Werkbank öffnen · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
-const HINT_FLIGHT =
-  'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
+const HINT_WALK = 'H Tasten-Hilfe';
+const HINT_FLIGHT = 'H Tasten-Hilfe';
 
 let mode: 'walk' | 'flight' = 'walk';
 if (params.has('orbit')) {
@@ -280,6 +279,42 @@ if (params.has('orbit')) {
   mode = 'flight';
 }
 hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
+
+// Tasten-Hilfe: kurze Tabelle, per H ein- und ausblendbar.
+const keysEl = document.createElement('div');
+keysEl.id = 'keys';
+keysEl.style.cssText =
+  'position:fixed;top:44px;right:12px;padding:10px 14px;background:rgba(8,12,24,0.8);color:#dfe8ff;' +
+  'border-radius:6px;font:12px/1.6 ui-monospace,monospace;z-index:8;display:none;pointer-events:none';
+const KEY_HELP: [string, string][] = [
+  ['W / S', 'vor / zurück'],
+  ['A / D', 'drehen'],
+  ['Space / Shift', 'springen / sprinten'],
+  ['LMB halten / RMB', 'abbauen / platzieren'],
+  ['RMB auf Werkbank', '3×3-Werkbank öffnen'],
+  ['1–9', 'Hotbar-Slot'],
+  ['I', 'Inventar'],
+  ['G / E', 'Scan / Log lesen'],
+  ['U', 'zurück an die Oberfläche'],
+  ['F / L', 'Flug / Autolandung'],
+  ['M / F3 / F4', 'Ton / Debug / Markierung'],
+  ['Esc / H', 'Menü / diese Hilfe'],
+];
+{
+  const table = document.createElement('table');
+  for (const [k, v] of KEY_HELP) {
+    const tr = document.createElement('tr');
+    const td1 = document.createElement('td');
+    td1.textContent = k;
+    td1.style.cssText = 'font-weight:700;padding-right:14px;white-space:nowrap';
+    const td2 = document.createElement('td');
+    td2.textContent = v;
+    tr.append(td1, td2);
+    table.append(tr);
+  }
+  keysEl.append(table);
+}
+document.body.append(keysEl);
 
 const input: WalkerInput = {
   forward: false,
@@ -407,6 +442,11 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyI' && mode === 'walk') {
     openInvWindow('inv');
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyH') {
+    keysEl.style.display = keysEl.style.display === 'none' ? 'block' : 'none';
     e.preventDefault();
     return;
   }
@@ -603,62 +643,119 @@ function scheduleSave(): void {
   saveTimer = window.setTimeout(writeSave, 400);
 }
 
-function editTarget(place: boolean): void {
+/** Block unter dem Fadenkreuz (innerhalb der Reichweite): Zelle und Schlüssel. */
+function lookTarget(): { cell: ReturnType<typeof cellAt>; key: string } | null {
   raycaster.setFromCamera(CENTER, camera);
-  const hits = raycaster.intersectObjects([...manager.meshes.values()], false);
-  const hit = hits[0];
-  if (!hit || !hit.face) return;
-  if (hit.distance > REACH_M) return;
-  if (place) {
-    // Rechtsklick auf eine Werkbank öffnet das 3×3-Fenster statt zu setzen.
-    const inside = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
-    inside.x += frame.origin.x;
-    inside.y += frame.origin.y;
-    inside.z += frame.origin.z;
-    const ic = cellAt(world.grid, inside);
-    if (world.getBlock(ic.face, ic.i, ic.j, ic.k) === WORKBENCH) {
-      openInvWindow('table');
-      return;
-    }
-  }
-  const offset = place ? 0.5 : -0.5;
-  const p = hit.point.clone().addScaledVector(hit.face.normal, offset);
-  // Trefferpunkt ist Render-Raum (origin-rebased) → zurück nach planet-lokal.
+  const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
+  if (!hit || !hit.face || hit.distance > REACH_M) return null;
+  const p = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
   p.x += frame.origin.x;
   p.y += frame.origin.y;
   p.z += frame.origin.z;
   const cell = cellAt(world.grid, p);
-  if (place) {
-    // Bauhöhe begrenzt: nur Höhen, die das Streaming und die Stütze abdeckt.
-    if (cell.k > world.surfaceK(cell.face, cell.i, cell.j) + BUILD_HEADROOM) return;
-    // Nicht in den Spieler hinein bauen.
-    const pc = cellAt(world.grid, walker.position);
-    if (pc.face === cell.face && pc.i === cell.i && pc.j === cell.j) {
-      const feetK = Math.floor(walker.position.length() - radius);
-      if (cell.k >= feetK && cell.k <= feetK + 1) return;
-    }
+  return { cell, key: `${cell.face}:${cell.i}:${cell.j}:${cell.k}` };
+}
+
+/** Rechtsklick: Werkbank öffnen, sonst den gewählten Block setzen. */
+function placeTarget(): void {
+  raycaster.setFromCamera(CENTER, camera);
+  const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
+  if (!hit || !hit.face || hit.distance > REACH_M) return;
+  const inside = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
+  inside.x += frame.origin.x;
+  inside.y += frame.origin.y;
+  inside.z += frame.origin.z;
+  const ic = cellAt(world.grid, inside);
+  if (world.getBlock(ic.face, ic.i, ic.j, ic.k) === WORKBENCH) {
+    openInvWindow('table');
+    return;
   }
-  // Bedrock ist unzerstörbar: Abbauen verweigern, Bauen darauf bleibt erlaubt.
-  if (!place && world.getBlock(cell.face, cell.i, cell.j, cell.k) === BEDROCK) return;
-  // Platzieren braucht einen Block im gewählten Slot; Abbauen legt ihn ins Inventar.
+  const p = hit.point.clone().addScaledVector(hit.face.normal, 0.5);
+  p.x += frame.origin.x;
+  p.y += frame.origin.y;
+  p.z += frame.origin.z;
+  const cell = cellAt(world.grid, p);
+  // Bauhöhe begrenzt: nur Höhen, die das Streaming und die Stütze abdeckt.
+  if (cell.k > world.surfaceK(cell.face, cell.i, cell.j) + BUILD_HEADROOM) return;
+  // Nicht in den Spieler hinein bauen.
+  const pc = cellAt(world.grid, walker.position);
+  if (pc.face === cell.face && pc.i === cell.i && pc.j === cell.j) {
+    const feetK = Math.floor(walker.position.length() - radius);
+    if (cell.k >= feetK && cell.k <= feetK + 1) return;
+  }
+  // Platzieren braucht einen Block (keine Werkzeuge/Items) im gewählten Slot.
   const placeId = inv.selectedBlock;
-  if (place && placeId === AIR) return;
-  if (place && consumesOnPlace(gameMode) && inv.count(placeId) < 1) return;
-  const mined = place ? AIR : world.getBlock(cell.face, cell.i, cell.j, cell.k);
-  world.setBlock(cell.face, cell.i, cell.j, cell.k, place ? placeId : AIR);
-  // Creative: Platzieren und Abbauen verändern das Inventar nicht.
-  if (place && consumesOnPlace(gameMode)) inv.take(placeId);
-  else if (!place && consumesOnPlace(gameMode)) inv.add(mined);
-  sounds.play(place ? 'place' : 'mine');
-  onboarding.mark(place ? 'place' : 'mine');
+  if (placeId === AIR || placeId >= ITEM_INGOT) return;
+  if (consumesOnPlace(gameMode) && inv.count(placeId) < 1) return;
+  world.setBlock(cell.face, cell.i, cell.j, cell.k, placeId);
+  // Creative: Platzieren verändert das Inventar nicht.
+  if (consumesOnPlace(gameMode)) inv.take(placeId);
+  sounds.play('place');
+  onboarding.mark('place');
   manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
   scheduleSave();
 }
 
+/** Abbauen ist fertig: Block entfernen und ins Inventar legen (Story). */
+function breakBlock(cell: ReturnType<typeof cellAt>): void {
+  const mined = world.getBlock(cell.face, cell.i, cell.j, cell.k);
+  if (mined === AIR || mined === BEDROCK) return;
+  world.setBlock(cell.face, cell.i, cell.j, cell.k, AIR);
+  // Creative: Abbauen füllt kein Inventar.
+  if (consumesOnPlace(gameMode)) inv.add(mined);
+  sounds.play('mine');
+  onboarding.mark('mine');
+  manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
+  scheduleSave();
+}
+
+// Abbauen: LMB halten, Dauer je nach Werkzeug im gewählten Slot (game/mining.ts).
+let lmbHeld = false;
+const mining = new MiningState();
+let mineBarEl: HTMLElement | null = null;
+function showMineBar(fraction: number): void {
+  if (!mineBarEl) {
+    mineBarEl = document.createElement('div');
+    mineBarEl.style.cssText =
+      'position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);width:80px;height:6px;' +
+      'background:rgba(0,0,0,0.5);border:1px solid #111;border-radius:3px;overflow:hidden;pointer-events:none;z-index:5';
+    const fill = document.createElement('div');
+    fill.style.cssText = 'height:100%;width:0;background:#e8e8e8';
+    mineBarEl.append(fill);
+    document.body.append(mineBarEl);
+  }
+  const visible = fraction > 0;
+  mineBarEl.style.display = visible ? 'block' : 'none';
+  if (visible) (mineBarEl.firstChild as HTMLElement).style.width = `${Math.round(fraction * 100)}%`;
+}
+
+function updateMining(dt: number): void {
+  const active =
+    lmbHeld &&
+    mode === 'walk' &&
+    document.pointerLockElement === renderer.domElement &&
+    !menu.isOpen &&
+    !invPanel.isOpen();
+  const target = active ? lookTarget() : null;
+  const tool = inv.slots[inv.selected]?.id ?? AIR;
+  const needS = target ? breakTime(world.getBlock(target.cell.face, target.cell.i, target.cell.j, target.cell.k), tool) : Infinity;
+  if (mining.update(dt, target?.key ?? null, needS) && target) {
+    breakBlock(target.cell);
+    mining.reset();
+  }
+  showMineBar(target ? mining.fraction(needS) : 0);
+}
+
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== renderer.domElement || mode !== 'walk') return;
-  if (e.button === 0) editTarget(false);
-  if (e.button === 2) editTarget(true);
+  if (e.button === 0) lmbHeld = true;
+  if (e.button === 2) placeTarget();
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) lmbHeld = false;
+});
+window.addEventListener('blur', () => {
+  lmbHeld = false;
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -775,6 +872,7 @@ renderer.setAnimationLoop(() => {
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
   fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
 
+  updateMining(dt);
   invUi.render(inv);
   invUi.tick(performance.now());
   updateScanPointer();

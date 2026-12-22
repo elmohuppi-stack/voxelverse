@@ -5,11 +5,19 @@ import { ITEM_BLUEPRINT } from './story';
 export const ITEM_INGOT = 100;
 /** Kiste: erstes Blaupausen-Produkt (noch ohne Platzierung). */
 export const ITEM_CRATE = 102;
+/** Werkzeuge: beschleunigen das Abbauen (game/mining.ts). Sie stapeln nicht. */
+export const ITEM_PICKAXE = 103;
+export const ITEM_SHOVEL = 104;
 
 /** Hotbar = Slots 0–8, Hauptinventar = Slots 9–35 (wie in Minecraft). */
 export const HOTBAR_SIZE = 9;
 export const INV_SLOTS = 36;
 export const STACK_MAX = 64;
+
+/** Maximale Menge pro Slot: Werkzeuge liegen einzeln, Blöcke und Material stapeln bis 64. */
+export function stackMax(id: number): number {
+  return id === ITEM_PICKAXE || id === ITEM_SHOVEL ? 1 : STACK_MAX;
+}
 
 /** Ein Stapel: Id + Menge. Leere Slots sind `null`. */
 export interface Stack {
@@ -47,6 +55,26 @@ export const RECIPES: Recipe[] = [
     needsWorkbench: true,
   },
   {
+    id: 'spitzhacke',
+    name: '3 Barren + 2 Stein → 1 Spitzhacke (Werkbank)',
+    inputs: [
+      [ITEM_INGOT, 3],
+      [STONE, 2],
+    ],
+    output: [ITEM_PICKAXE, 1],
+    needsWorkbench: true,
+  },
+  {
+    id: 'schaufel',
+    name: '1 Barren + 2 Gras → 1 Schaufel (Werkbank)',
+    inputs: [
+      [ITEM_INGOT, 1],
+      [GRASS, 2],
+    ],
+    output: [ITEM_SHOVEL, 1],
+    needsWorkbench: true,
+  },
+  {
     id: 'kiste',
     name: '4 Barren → 1 Kiste (Blaupause, Werkbank)',
     inputs: [[ITEM_INGOT, 4]],
@@ -65,6 +93,8 @@ export const ITEM_NAMES: Record<number, string> = {
   [ITEM_INGOT]: 'Barren',
   [ITEM_BLUEPRINT]: 'Blaupause',
   [ITEM_CRATE]: 'Kiste',
+  [ITEM_PICKAXE]: 'Spitzhacke',
+  [ITEM_SHOVEL]: 'Schaufel',
 };
 
 export class Inventory {
@@ -81,18 +111,19 @@ export class Inventory {
   /** Legt Stücke in bestehende Stapel, dann in freie Slots. Gibt zurück, was keinen Platz fand. */
   add(id: number, n = 1): number {
     if (id === AIR || id === BEDROCK || n <= 0) return 0;
+    const max = stackMax(id);
     let left = n;
     for (const s of this.slots) {
       if (left === 0) break;
-      if (s && s.id === id && s.n < STACK_MAX) {
-        const k = Math.min(STACK_MAX - s.n, left);
+      if (s && s.id === id && s.n < max) {
+        const k = Math.min(max - s.n, left);
         s.n += k;
         left -= k;
       }
     }
     for (let i = 0; i < this.slots.length && left > 0; i++) {
       if (!this.slots[i]) {
-        const k = Math.min(STACK_MAX, left);
+        const k = Math.min(max, left);
         this.slots[i] = { id, n: k };
         left -= k;
       }
@@ -159,7 +190,7 @@ export class Inventory {
       if (entry.length === 3) {
         const [slot, id, n] = entry;
         if (isInt(slot) && isInt(id) && isInt(n) && n > 0 && slot >= 0 && slot < INV_SLOTS && !this.slots[slot]) {
-          this.slots[slot] = { id, n: Math.min(STACK_MAX, n) };
+          this.slots[slot] = { id, n: Math.min(stackMax(id), n) };
         }
       } else if (entry.length === 2) {
         const [id, n] = entry;

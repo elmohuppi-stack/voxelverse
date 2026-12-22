@@ -6,7 +6,7 @@ export type OnboardingStep = 'move' | 'mine' | 'place' | 'scan' | 'craft' | 'log
 
 export const ONBOARDING_STEPS: { id: OnboardingStep; text: string; story: boolean }[] = [
   { id: 'move', text: 'Laufe ein paar Schritte (WASD)', story: false },
-  { id: 'mine', text: 'Baue einen Block ab (linke Maustaste)', story: false },
+  { id: 'mine', text: 'Baue einen Block ab (linke Maustaste halten)', story: false },
   { id: 'place', text: 'Setze einen Block (rechte Maustaste)', story: false },
   { id: 'scan', text: 'Scanne nach Erz (G)', story: false },
   { id: 'craft', text: 'Stelle eine Werkbank her und öffne sie (I, Rechtsklick)', story: false },

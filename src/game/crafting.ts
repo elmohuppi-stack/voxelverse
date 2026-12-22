@@ -1,4 +1,4 @@
-import { RECIPES, STACK_MAX, type Recipe, type Stack } from './inventory';
+import { RECIPES, stackMax, type Recipe, type Stack } from './inventory';
 
 /** Herstell-Raster: 4 Felder (2×2) im Inventar, 9 Felder (3×3) an der Werkbank. */
 export type Grid = (Stack | null)[];
@@ -58,7 +58,7 @@ export function clickStack(
     if (!c) return { slot: null, cursor: s };
     if (!s) return { slot: c, cursor: null };
     if (s.id === c.id) {
-      const k = Math.min(STACK_MAX - s.n, c.n);
+      const k = Math.min(stackMax(s.id) - s.n, c.n);
       s.n += k;
       c.n -= k;
       return { slot: s, cursor: c.n > 0 ? c : null };
@@ -74,7 +74,7 @@ export function clickStack(
   }
   if (!s) return { slot: { id: c.id, n: 1 }, cursor: c.n > 1 ? { id: c.id, n: c.n - 1 } : null };
   if (s.id === c.id) {
-    if (s.n >= STACK_MAX) return { slot: s, cursor: c };
+    if (s.n >= stackMax(s.id)) return { slot: s, cursor: c };
     s.n += 1;
     c.n -= 1;
     return { slot: s, cursor: c.n > 0 ? c : null };
@@ -92,7 +92,7 @@ export function takeResult(
   cursor: Stack | null,
 ): { cursor: Stack | null; crafted: boolean } {
   const out = { id: recipe.output[0], n: recipe.output[1] };
-  if (cursor && (cursor.id !== out.id || cursor.n + out.n > STACK_MAX)) return { cursor, crafted: false };
+  if (cursor && (cursor.id !== out.id || cursor.n + out.n > stackMax(out.id))) return { cursor, crafted: false };
   const result = consumeRecipe(grid, recipe);
   return { cursor: cursor ? { id: cursor.id, n: cursor.n + result.n } : result, crafted: true };
 }

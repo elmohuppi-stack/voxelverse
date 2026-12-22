@@ -50,7 +50,7 @@ const CONTROLS: [string, string, string][] = [
   ['Laufen', 'I', 'Inventar: Bestand, Herstellen, Hotbar-Slot belegen'],
   ['Laufen', 'E', 'Log lesen / Fundstück aufnehmen (Story)'],
   ['Laufen', 'U', 'Zurück an die Oberfläche (Anti-Softlock)'],
-  ['Laufen', 'Linke Maustaste', 'Abbauen'],
+  ['Laufen', 'Linke Maustaste (halten)', 'Abbauen – Werkzeug im Slot macht es schneller'],
   ['Laufen', 'Rechte Maustaste', 'Block setzen'],
   ['Laufen', 'F', 'Flug starten (nur am Boden)'],
   ['Flug', 'W / S', 'Schub vor/zurück (Blickrichtung)'],

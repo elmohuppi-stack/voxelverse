@@ -34,7 +34,7 @@ export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps
   const box = document.createElement('div');
   box.style.cssText =
     'background:#c6c6c6;border:3px solid #fff;border-right-color:#555;border-bottom-color:#555;' +
-    'padding:14px;position:relative;user-select:none';
+    'padding:14px;position:relative;user-select:none;width:max-content;max-width:94vw;box-sizing:border-box';
   el.append(box);
   root.append(el);
 
@@ -144,10 +144,20 @@ export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps
 
     // Rezeptliste
     const recipes = document.createElement('div');
-    recipes.style.cssText = 'margin-top:12px;font-size:12px;color:#333';
-    recipes.textContent =
-      'Rezepte: ' + RECIPES.map((r) => `${r.name}`).join('  ·  ') +
-      '   |   Linksklick aufnehmen/ablegen · Rechtsklick halbieren · I, E oder Esc schließt';
+    recipes.style.cssText = 'margin-top:12px;font-size:12px;color:#333;max-width:420px;line-height:1.6';
+    const rt = document.createElement('div');
+    rt.style.fontWeight = '700';
+    rt.textContent = 'Rezepte';
+    recipes.append(rt);
+    for (const r of RECIPES) {
+      const line = document.createElement('div');
+      line.textContent = `• ${r.name}`;
+      recipes.append(line);
+    }
+    const help = document.createElement('div');
+    help.style.cssText = 'margin-top:6px;color:#555';
+    help.textContent = 'Links: aufnehmen/ablegen · Rechts: halbieren · I, E oder Esc schließt';
+    recipes.append(help);
     box.append(recipes);
     paintCursor();
   }
