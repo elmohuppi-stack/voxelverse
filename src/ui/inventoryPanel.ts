@@ -23,9 +23,8 @@ export interface InventoryPanel {
 export function createInventoryPanel(root: HTMLElement, cb: InventoryPanelCallbacks): InventoryPanel {
   const el = document.createElement('div');
   el.id = 'inventory-panel';
-  el.hidden = true;
   el.style.cssText =
-    'position:fixed;inset:0;background:rgba(5,8,12,0.72);display:flex;align-items:center;' +
+    'position:fixed;inset:0;background:rgba(5,8,12,0.72);display:none;align-items:center;' +
     'justify-content:center;z-index:30;font:14px/1.45 system-ui,sans-serif;color:#e6ecf2';
   root.appendChild(el);
 
@@ -100,12 +99,12 @@ export function createInventoryPanel(root: HTMLElement, cb: InventoryPanelCallba
       inv = i;
       nearBench = bench;
       open = true;
-      el.hidden = false;
+      el.style.display = 'flex';
       paint();
     },
     close() {
       open = false;
-      el.hidden = true;
+      el.style.display = 'none';
       inv = null;
     },
     isOpen: () => open,
