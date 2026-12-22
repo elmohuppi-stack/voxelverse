@@ -1,5 +1,6 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
 import { PRESETS, PRESET_ORDER, type PresetId } from '../world/presets';
+import { GAME_MODE_LABELS, GAME_MODES, type GameMode } from '../game/gameMode';
 
 export type SpawnId = 'surface' | 'orbit' | 'edge';
 
@@ -11,6 +12,7 @@ const SPAWNS: [SpawnId, string][] = [
 
 export interface MenuInfo {
   mode: 'walk' | 'flight';
+  gameMode: GameMode;
   approach: boolean;
   preset: PresetId;
   spawn: SpawnId;
@@ -26,10 +28,11 @@ export interface MenuInfo {
   near: number;
 }
 
-type ViewId = 'main' | 'new' | 'status' | 'controls' | 'params';
+type ViewId = 'main' | 'new' | 'save' | 'status' | 'controls' | 'params';
 
 const TILES: [ViewId, string][] = [
   ['new', 'Neue Welt'],
+  ['save', 'Speichern'],
   ['status', 'Status'],
   ['controls', 'Steuerung'],
   ['params', 'URL-Parameter'],
@@ -39,6 +42,8 @@ const CONTROLS: [string, string, string][] = [
   ['Laufen', 'WASD', 'Bewegen'],
   ['Laufen', 'Space', 'Springen'],
   ['Laufen', 'Shift', 'Sprinten'],
+  ['Laufen', 'E', 'Log lesen / Fundstück aufnehmen (Story)'],
+  ['Laufen', 'U', 'Zurück an die Oberfläche (Anti-Softlock)'],
   ['Laufen', 'Linke Maustaste', 'Abbauen'],
   ['Laufen', 'Rechte Maustaste', 'Block setzen'],
   ['Laufen', 'F', 'Flug starten (nur am Boden)'],
@@ -49,6 +54,7 @@ const CONTROLS: [string, string, string][] = [
   ['Allgemein', 'Klick ins Spiel', 'Maus fangen (Pointer-Lock)'],
   ['Allgemein', 'F3', 'Debug-HUD oben links ein/aus'],
   ['Allgemein', 'F4', 'Kanten-/Ecken-Markierung (rot/gelb) ein/aus'],
+  ['Allgemein', 'M', 'Ton ein/aus'],
   ['Allgemein', 'Esc', 'Menü öffnen/schließen (Pause)'],
 ];
 
@@ -57,6 +63,7 @@ const PARAMS: [string, string][] = [
   ['?planet=small', 'Kleine Welt (300 m)'],
   ['?planet=normal', 'Standardwelt (1 km)'],
   ['?seed=…', 'Welt-Seed (Standard 1337)'],
+  ['?mode=…', 'Spielmodus: story (Standard) oder creative (unbegrenzte Blöcke)'],
   ['?radius=…', 'Planetenradius in m (200–5000, Standard 1000)'],
   ['?orbit=1', 'Start im Orbit (30 km) · ?orbit=5000 = eigene Höhe in m'],
   ['?edge=1', 'Spawn 15 m vor einer Würfelkante (Naht-Check)'],
@@ -73,6 +80,10 @@ export class Menu {
   private view: ViewId = 'main';
   private selPreset: PresetId = 'normal';
   private selSpawn: SpawnId = 'surface';
+  private selMode: GameMode = 'story';
+  /** Wird von main.ts gesetzt: Export der Welt als Datei / Import aus Text. */
+  onExport: (() => void) | null = null;
+  onImport: ((text: string) => string | null) | null = null;
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
@@ -80,6 +91,13 @@ export class Menu {
       if (target.closest('#menu-resume, #menu-continue')) this.hide();
       const go = target.closest<HTMLElement>('[data-go]');
       if (go?.dataset.go) this.selectView(go.dataset.go as ViewId);
+      const modeBtn = target.closest<HTMLElement>('[data-game-mode]');
+      if (modeBtn?.dataset.gameMode) {
+        this.selMode = modeBtn.dataset.gameMode as GameMode;
+        for (const b of this.el.querySelectorAll<HTMLElement>('[data-game-mode]')) {
+          b.classList.toggle('active', b.dataset.gameMode === this.selMode);
+        }
+      }
       const presetBtn = target.closest<HTMLElement>('[data-preset]');
       if (presetBtn?.dataset.preset) {
         this.selPreset = presetBtn.dataset.preset as PresetId;
@@ -95,6 +113,17 @@ export class Menu {
         }
       }
       if (target.closest('#world-start')) this.startWorld();
+      if (target.closest('#save-export')) this.onExport?.();
+    });
+    el.addEventListener('change', (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.id !== 'save-import' || !input.files?.[0]) return;
+      const file = input.files[0];
+      void file.text().then((text) => {
+        const err = this.onImport?.(text) ?? null;
+        this.setSaveMessage(err ?? 'Import erfolgreich – Seite lädt neu.');
+      }).catch(() => this.setSaveMessage('Datei konnte nicht gelesen werden.'));
+      input.value = '';
     });
   }
 
@@ -105,6 +134,7 @@ export class Menu {
     const p = new URLSearchParams();
     p.set('planet', this.selPreset);
     p.set('seed', String(seed));
+    p.set('mode', this.selMode);
     if (this.selSpawn === 'orbit') p.set('orbit', '1');
     else if (this.selSpawn === 'edge') p.set('edge', '1');
     location.search = `?${p.toString()}`;
@@ -124,6 +154,7 @@ export class Menu {
   show(info: MenuInfo): void {
     this.selPreset = info.preset;
     this.selSpawn = info.spawn;
+    this.selMode = info.gameMode;
     this.view = 'main';
     const p = info.position;
     const f = dirToFaceUV(p);
@@ -149,7 +180,7 @@ export class Menu {
             `
             <button id="menu-continue" class="menu-big" type="button">
               Weiterspielen
-              <span class="menu-big-meta">${PRESETS[info.preset].label} · Seed ${info.seed} · ${modeLabel}</span>
+              <span class="menu-big-meta">${PRESETS[info.preset].label} · Seed ${info.seed} · ${GAME_MODE_LABELS[info.gameMode]} · ${modeLabel}</span>
             </button>
             <div class="menu-tiles">
               ${TILES.map(([id, label]) => `<button class="menu-tile" data-go="${id}" type="button">${label}</button>`).join('')}
@@ -168,6 +199,14 @@ export class Menu {
                   `<button type="button" data-preset="${id}" class="preset-btn${id === this.selPreset ? ' active' : ''}">${PRESETS[id].label}</button>`,
               ).join('')}
             </div>
+            <h4>Spielmodus</h4>
+            <div class="preset-row">
+              ${GAME_MODES.map(
+                (id) =>
+                  `<button type="button" data-game-mode="${id}" class="preset-btn${id === this.selMode ? ' active' : ''}">${GAME_MODE_LABELS[id]}</button>`,
+              ).join('')}
+            </div>
+            <p class="menu-note">Creative: unbegrenzte Blöcke, eigener Speicherstand. Story: Blöcke werden verbraucht.</p>
             <h4>Startpunkt</h4>
             <div class="preset-row">
               ${SPAWNS.map(
@@ -184,6 +223,17 @@ export class Menu {
             <p class="menu-note">Wechsel lädt die Seite neu. Edits bleiben pro Welt gespeichert.</p>`,
           )}
           ${viewHtml(
+            'save',
+            `
+            ${backHtml('Speichern')}
+            <p class="menu-note">Der Stand liegt im Browser (pro Welt und Spielmodus). Export speichert ihn als JSON-Datei, Import lädt eine Datei dieser Welt – nur bei gleichem Seed, Radius und Spielmodus.</p>
+            <div class="preset-row">
+              <button id="save-export" type="button">Als Datei exportieren</button>
+              <label class="menu-file">Datei importieren<input id="save-import" type="file" accept="application/json,.json" /></label>
+            </div>
+            <p id="save-msg" class="menu-note"></p>`,
+          )}
+          ${viewHtml(
             'status',
             `
             ${backHtml('Status')}
@@ -191,6 +241,7 @@ export class Menu {
             <div class="menu-grid">
               <span>Modus</span><span>${modeLabel}</span>
               <span>Welt</span><span>${PRESETS[info.preset].label}</span>
+              <span>Spielmodus</span><span>${GAME_MODE_LABELS[info.gameMode]}</span>
               <span>Startpunkt</span><span>${spawnLabel}</span>
               <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
               <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
@@ -225,6 +276,11 @@ export class Menu {
       </div>`;
     this.el.classList.remove('hidden');
     this.open = true;
+  }
+
+  setSaveMessage(text: string): void {
+    const el = this.el.querySelector<HTMLElement>('#save-msg');
+    if (el) el.textContent = text;
   }
 
   hide(): void {

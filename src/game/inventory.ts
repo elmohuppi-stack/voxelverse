@@ -1,4 +1,5 @@
 import { AIR, BEDROCK, GRASS, ORE, STONE, WORKBENCH } from '../voxel/world';
+import { ITEM_BLUEPRINT } from './story';
 
 /** Gegenstände, die keine Blöcke sind, bekommen Ids ab 100 (Blöcke liegen darunter). */
 export const ITEM_INGOT = 100;
@@ -34,6 +35,7 @@ export const ITEM_NAMES: Record<number, string> = {
   [ORE]: 'Erz',
   [WORKBENCH]: 'Werkbank',
   [ITEM_INGOT]: 'Barren',
+  [ITEM_BLUEPRINT]: 'Blaupause',
 };
 
 export class Inventory {

@@ -74,6 +74,17 @@ export class Walker {
     initEast(this.position, this.east);
   }
 
+  /**
+   * Anti-Softlock: setzt den Läufer auf die oberste Blockfläche über sich selbst
+   * (z. B. aus einem tiefen Loch oder Tunnel) und stoppt die Bewegung.
+   */
+  unstuck(): void {
+    const dir = this.position.clone().normalize();
+    this.position.copy(dir).multiplyScalar(this.groundRadiusAt(dir) + 0.5);
+    this.velocity.set(0, 0, 0);
+    this.onGround = false;
+  }
+
   look(dx: number, dy: number, sensitivity: number): void {
     this.yaw -= dx * sensitivity;
     this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - dy * sensitivity));

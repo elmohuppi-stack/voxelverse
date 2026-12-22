@@ -61,3 +61,17 @@ describe('Walker (S1 Bewegungs-Mathematik)', () => {
     expect(walker.pitch).toBeCloseTo(-0.11, 10);
   });
 });
+
+describe('unstuck (Anti-Softlock)', () => {
+  it('setzt den Läufer auf die Oberfläche über sich und stoppt ihn', () => {
+    const terrain = createTerrain(7);
+    const walker = new Walker(groundOf(terrain), 1000, new THREE.Vector3(0.2, 1, 0.1));
+    simulate(walker, 0.5, NO_INPUT);
+    walker.position.multiplyScalar(0.9); // tief in den Boden gesetzt
+    walker.velocity.set(3, 3, 3);
+    walker.unstuck();
+    const dir = walker.position.clone().normalize();
+    expect(walker.position.length()).toBeCloseTo(groundOf(terrain)(dir) + 0.5, 6);
+    expect(walker.velocity.length()).toBe(0);
+  });
+});

@@ -10,9 +10,12 @@ import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
 import { Inventory, RECIPES } from './game/inventory';
+import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
+import { Sounds } from './audio/sfx';
+import { ITEM_BLUEPRINT, STORY_LOGS, StoryProgress, storyLayout } from './game/story';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt, columnDir } from './voxel/faceGrid';
@@ -25,8 +28,11 @@ const params = new URLSearchParams(location.search);
 const preset = parsePreset(params);
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
 const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? preset.radius)));
-// Speicherung pro Welt (Seed + Radius). Alter Preset-Key bleibt als Fallback lesbar.
-const SAVE_KEY = saveKeyFor(seed, radius);
+// Spielmodus pro Welt (?mode=creative|story, Standard Story). Creative hat eigenen Stand.
+const gameMode = parseGameMode(params.get('mode'));
+// Speicherung pro Welt (Seed + Radius + Modus). Alter Preset-Key bleibt als Fallback
+// lesbar – aber nur für Story, damit Creative nie Story-Stände lädt.
+const SAVE_KEY = saveKeyFor(seed, radius) + modeSaveSuffix(gameMode);
 // Reichweite für Abbauen/Bauen (m, Abstand Kamera → Treffer).
 const REACH_M = 6;
 const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
@@ -44,6 +50,7 @@ const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edg
 const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
 const inv = new Inventory();
+const story = new StoryProgress();
 const invUi = createInventoryUi(document.getElementById('inv')!);
 let craftOpen = false;
 // Start-Vorrat; ein gespeichertes Inventar ersetzt ihn beim Laden.
@@ -52,13 +59,17 @@ inv.add(STONE, 32);
   // Legacy-Fallback: alter Preset-Key; loadEdits prüft Seed/Radius/Version selbst.
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(preset.saveKey);
+    raw =
+      localStorage.getItem(SAVE_KEY) ??
+      (gameMode === 'story' ? localStorage.getItem(preset.saveKey) : null);
   } catch {
     raw = null;
   }
   if (raw && world.loadEdits(raw)) {
     try {
-      inv.fromJSON((JSON.parse(raw) as { inventory?: unknown }).inventory);
+      const saved = JSON.parse(raw) as { inventory?: unknown; story?: unknown };
+      inv.fromJSON(saved.inventory);
+      story.fromJSON(saved.story);
     } catch {
       // kaputtes Inventar: Start mit leerem Inventar, Edits bleiben
     }
@@ -72,7 +83,10 @@ let saveStatus: 'ok' | 'error' = 'ok';
 let saveTimer = 0;
 function writeSave(): void {
   try {
-    localStorage.setItem(SAVE_KEY, world.serialize({ inventory: inv.toJSON() }));
+    localStorage.setItem(
+      SAVE_KEY,
+      world.serialize({ inventory: inv.toJSON(), story: story.toJSON() }),
+    );
     saveStatus = 'ok';
   } catch (err) {
     saveStatus = 'error';
@@ -137,6 +151,43 @@ const landmarks = preset.landmarks
   ? buildLandmarks(terrain, radius, spawnDir, seed, (dir) => world.groundRadiusAt(dir))
   : null;
 if (landmarks) worldRoot.add(landmarks.group);
+
+// Story-Minimum (nur Story-Modus): Wrack, drei Logs und Blaupause als Marker im Planeten.
+const storyGroup = new THREE.Group();
+const storyPoints = gameMode === 'story' ? storyLayout(seed, spawnDir.clone().normalize(), radius) : null;
+const logMarkers: THREE.Mesh[] = [];
+const storyMarkerPos: THREE.Vector3[] = [];
+function placeOnGround(obj: THREE.Object3D, dir: THREE.Vector3, lift: number): void {
+  obj.position.copy(dir).multiplyScalar(world.groundRadiusAt(dir) + lift);
+  obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+}
+if (storyPoints) {
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(6, 2.5, 4),
+    new THREE.MeshStandardMaterial({ color: 0x6b7480, roughness: 0.8 }),
+  );
+  placeOnGround(hull, storyPoints.wreck, 1.2);
+  storyGroup.add(hull);
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 0.2, 1.2),
+    new THREE.MeshStandardMaterial({ color: 0x2aa9ff, emissive: 0x1166aa, emissiveIntensity: 0.8 }),
+  );
+  placeOnGround(panel, storyPoints.blueprint, 3.2);
+  storyGroup.add(panel);
+  storyMarkerPos.push(storyPoints.blueprint.clone().multiplyScalar(world.groundRadiusAt(storyPoints.blueprint) + 3));
+  storyPoints.logs.forEach((dir, i) => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 1.4, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0xe8e0c8, emissive: 0x665522, emissiveIntensity: 0.4 }),
+    );
+    placeOnGround(m, dir, 0.7);
+    if (story.logsRead.has(STORY_LOGS[i].id)) m.visible = false;
+    logMarkers.push(m);
+    storyGroup.add(m);
+    storyMarkerPos.push(dir.clone().multiplyScalar(world.groundRadiusAt(dir) + 1));
+  });
+  worldRoot.add(storyGroup);
+}
 const spawnDirN = spawnDir.clone().normalize();
 const spawnGround = spawnDirN.clone().multiplyScalar(world.groundRadiusAt(spawnDirN));
 
@@ -153,6 +204,7 @@ const backend = params.has('sync')
   : createBackend(seed, radius, preset.flat);
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
 // Voxel-Kollision: Wände, Stufen (≤ 1 Block), Decken und Stütze unter Tunneln.
+const sounds = new Sounds();
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, {
   supportRadius: (p) => world.supportRadius(p),
   solidAt: (p) => world.solidAt(p),
@@ -160,11 +212,48 @@ const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, 
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
 const hud = new Hud(document.getElementById('hud')!);
 const menu = new Menu(document.getElementById('menu')!);
+// UI-Klicks in Menü und Inventar: kurzer Klick-Ton (Delegation, damit neue Buttons gelten).
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('button, .menu-tile, .preset-btn')) sounds.play('ui');
+});
+// Export/Import des Spielstands als Datei. Import nur für dieselbe Welt (Seed, Radius, Modus).
+menu.onExport = () => {
+  writeSave();
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) {
+    menu.setSaveMessage('Noch nichts zu exportieren.');
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `voxelverse-${seed}-${radius}-${gameMode}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  menu.setSaveMessage('Export gestartet.');
+};
+menu.onImport = (text) => {
+  let data: { seed?: unknown; radius?: unknown; worldgenVersion?: unknown; edits?: unknown };
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return 'Keine gültige JSON-Datei.';
+  }
+  if (data.seed !== seed || data.radius !== radius) return 'Diese Datei gehört zu einer anderen Welt.';
+  if (!Array.isArray(data.edits)) return 'Die Datei enthält keine Blöcke.';
+  try {
+    localStorage.setItem(SAVE_KEY, text);
+  } catch {
+    return 'Import fehlgeschlagen: Speicher voll.';
+  }
+  location.reload();
+  return null;
+};
 const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
 const HINT_WALK =
-  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · F Flug starten';
+  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
 const HINT_FLIGHT =
   'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
 
@@ -237,6 +326,7 @@ function openMenu(): void {
   const ms = manager.stats();
   menu.show({
     mode,
+    gameMode,
     approach: flight.approach,
     preset: preset.id,
     spawn,
@@ -272,6 +362,11 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (e.code === 'KeyM') {
+    sounds.muted = !sounds.muted;
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'F4') {
     zoneOn = !zoneOn;
     zone.uZoneMix.value = zoneOn ? 1 : 0;
@@ -282,6 +377,16 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF' && mode === 'walk') {
     flight.takeoff(walker.position, walker.yaw, walker.pitch);
     setMode('flight');
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyE' && mode === 'walk' && interactStory()) {
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyU' && mode === 'walk') {
+    // Anti-Softlock: zurück an die Oberfläche, falls man in einem Loch oder Tunnel feststeckt.
+    walker.unstuck();
     e.preventDefault();
     return;
   }
@@ -347,13 +452,62 @@ function nearWorkbench(): boolean {
 }
 
 /** Item-Tasten: 1–9 wählen den Slot, im Rezeptfenster herstellen; C Rezepte; G Scan. */
+/** Story-Interaktion (E): Log lesen oder Blaupause aufnehmen, wenn man nah genug steht. */
+const STORY_REACH_M = 4;
+function interactStory(): boolean {
+  if (!storyPoints) return false;
+  const pos = walker.position;
+  const near = (i: number): boolean => pos.distanceTo(storyMarkerPos[i]) <= STORY_REACH_M;
+  if (!story.blueprintTaken && near(0)) {
+    story.blueprintTaken = true;
+    inv.add(ITEM_BLUEPRINT, 1);
+    scheduleSave();
+    showStoryMessage('Blaupause gefunden – im Inventar unter „Blaupause“.');
+    return true;
+  }
+  for (let i = 0; i < STORY_LOGS.length; i++) {
+    if (!near(i + 1)) continue;
+    const log = STORY_LOGS[i];
+    if (story.readLog(log.id)) {
+      logMarkers[i].visible = false;
+      scheduleSave();
+    }
+    showStoryMessage(`${log.title}: ${log.text}`);
+    return true;
+  }
+  return false;
+}
+
+let storyMsgTimer = 0;
+function showStoryMessage(text: string): void {
+  let el = document.getElementById('story-msg');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'story-msg';
+    el.style.cssText =
+      'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);max-width:min(560px,90vw);' +
+      'padding:12px 16px;background:rgba(10,14,20,0.85);color:#eef;border:1px solid #4a6;' +
+      'border-radius:6px;font:14px/1.4 system-ui,sans-serif;z-index:20;pointer-events:none';
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.display = 'block';
+  clearTimeout(storyMsgTimer);
+  storyMsgTimer = window.setTimeout(() => {
+    el!.style.display = 'none';
+  }, 9000);
+}
+
 function handleItemKey(code: string): boolean {
   const digit = /^Digit([1-9])$/.exec(code);
   if (digit) {
     const n = Number(digit[1]) - 1;
     if (craftOpen) {
       const recipe = RECIPES[n];
-      if (recipe && nearWorkbench() && recipe.needsWorkbench && inv.craft(recipe)) scheduleSave();
+      if (recipe && nearWorkbench() && recipe.needsWorkbench && inv.craft(recipe)) {
+        scheduleSave();
+        sounds.play('craft');
+      }
     } else {
       inv.select(n);
     }
@@ -451,11 +605,14 @@ function editTarget(place: boolean): void {
   if (!place && world.getBlock(cell.face, cell.i, cell.j, cell.k) === BEDROCK) return;
   // Platzieren braucht einen Block im gewählten Slot; Abbauen legt ihn ins Inventar.
   const placeId = inv.selectedBlock;
-  if (place && (placeId === AIR || inv.count(placeId) < 1)) return;
+  if (place && placeId === AIR) return;
+  if (place && consumesOnPlace(gameMode) && inv.count(placeId) < 1) return;
   const mined = place ? AIR : world.getBlock(cell.face, cell.i, cell.j, cell.k);
   world.setBlock(cell.face, cell.i, cell.j, cell.k, place ? placeId : AIR);
-  if (place) inv.take(placeId);
-  else inv.add(mined);
+  // Creative: Platzieren und Abbauen verändern das Inventar nicht.
+  if (place && consumesOnPlace(gameMode)) inv.take(placeId);
+  else if (!place && consumesOnPlace(gameMode)) inv.add(mined);
+  sounds.play(place ? 'place' : 'mine');
   manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
   scheduleSave();
 }
