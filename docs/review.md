@@ -31,6 +31,19 @@
 
 **Noch offen (bewusst):** AO ja/nein (in S2 messen) · konkrete Chunk-Key-/Adjazenz-Implementierung (S2, Spec-Entwurf vorhanden) · Hosting COOP/COEP (nur noch relevant, falls später SharedArrayBuffer gewünscht; Transferable läuft ohne) · Reisezeiten-Gefühl (Phase 4).
 
+### Offene Ideen (nicht entschieden, nichts davon eingeplant)
+
+**I1 – Lokale gerade Raster unter der Oberfläche** *(2026-12-22)*
+In einem abgegrenzten Bereich liegt statt des Planetenrasters ein gerades XYZ-Raster mit überall 1-m-Blöcken.
+- Passt zu: unterirdischen Anlagen, Stationen, gebauten Höhlen. Weniger zu weit verzweigten, frei abbaubaren Naturhöhlen.
+- Zu klären: Naht (beide Raster passen nicht Block auf Block → feste Hülle, Übergang per Schacht/Tunnel/Schleuse) · Schwerkraft (64 m breiter Boden in 100 m Tiefe bei R = 1 km wirkt am Rand ≈ 2° schräg → ggf. „unten“ im Bereich senkrecht zum Raster) · Speicherung der Edits pro Raster.
+- Für Naturhöhlen bis ≈ 128 m Tiefe reicht voraussichtlich das Planetenraster (Säulen höchstens ≈ 13 % schmaler als an der Oberfläche).
+
+**I2 – Sonderbehandlung der acht Würfelecken** *(2026-12-22)*
+An den Ecken treffen sich drei statt vier Säulen; die Blöcke sind dort schiefe Rauten mit knapp 0,5 m Seitenlänge. Idee: dort ebenfalls ein lokales Raster einsetzen.
+- Grenze: Die Unregelmäßigkeit verschwindet damit nicht, eine Kugel lässt sich nicht lückenlos nur mit „vier an jeder Ecke“ kacheln. Sie wandert an die Naht des Einsatzes, hier offen an der Oberfläche.
+- Alternative mit weniger Aufwand: an die Ecken feste, nicht bebaubare Landmarken setzen (Felsnadel, Krater, See, Ruine mit eigenem geraden Raster wie I1).
+
 ## 2. Risikoregister
 
 | Risiko | Auswirkung | Frühwarnsignal | Mitigation / Experiment |
