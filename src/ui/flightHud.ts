@@ -6,7 +6,7 @@ export interface FlightHud {
 export function createFlightHud(root: HTMLElement): FlightHud {
   const el = document.createElement('div');
   el.style.cssText =
-    'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:none;text-align:center;' +
+    'position:fixed;left:50%;top:64px;transform:translateX(-50%);display:none;text-align:center;' +
     'padding:8px 16px;background:rgba(8,12,24,0.75);color:#dfe8ff;border:1px solid #35b6ff;' +
     'border-radius:6px;font:13px/1.6 ui-monospace,monospace;pointer-events:none;z-index:6;white-space:nowrap';
   const values = document.createElement('div');

@@ -54,6 +54,7 @@ const CONTROLS: [string, string, string][] = [
   ['Laufen', 'Rechte Maustaste', 'Block setzen'],
   ['Laufen', 'E am Schiff', 'Einsteigen und losfliegen'],
   ['Laufen', 'R', 'Schiff zu dir rufen'],
+  ['Ansicht', 'V', '1. / 3. Person'],
   ['Flug', 'W / S', 'Schub vor/zurück (Blickrichtung)'],
   ['Flug', 'A / D', 'Schub seitlich'],
   ['Flug', 'Space / Shift', 'Hoch / runter'],

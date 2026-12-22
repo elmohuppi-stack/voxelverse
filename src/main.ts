@@ -13,7 +13,10 @@ import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKe
 import { Inventory, ITEM_INGOT } from './game/inventory';
 import { breakTime, MiningState } from './game/mining';
 import { BOARD_REACH_M, EXIT_MAX_ALT_M, Ship } from './game/ship';
-import { buildShipMesh, placeShipMesh } from './world/shipMesh';
+import { buildShipMesh, placeShipMesh, setShipCanopy, setShipFlying, SHIP_SCALE, shipSeat } from './world/shipMesh';
+import { Avatar } from './player/avatar';
+import { boardPose } from './game/boarding';
+import { createCockpit } from './ui/cockpit';
 import { createFlightHud } from './ui/flightHud';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
@@ -256,6 +259,25 @@ if (!ship.fromJSON(savedShip)) {
 refreshShip();
 const flightHud = createFlightHud(document.body);
 
+// Perspektive: V wechselt zwischen 1. und 3. Person (zu Fuß und im Schiff).
+const VIEW_KEY = 'voxelverse-view';
+let thirdPerson = localStorage.getItem(VIEW_KEY) === 'third';
+const avatar = new Avatar();
+avatar.root.visible = false;
+worldRoot.add(avatar.root);
+/** Kopf des Läufers im Render-Raum; ab hier zählt die Reichweite zum Bauen. */
+const headRender = new THREE.Vector3();
+const HEAD_M = 1.5;
+const cockpit = createCockpit(renderer.domElement);
+/** Läuft gerade die Einsteige-Animation? Dann Startpunkt und Blickrichtung. */
+let boarding: { t: number; from: THREE.Vector3; side: THREE.Vector3 } | null = null;
+const boardPrompt = document.createElement('div');
+boardPrompt.textContent = 'E einsteigen';
+boardPrompt.style.cssText =
+  'position:fixed;left:50%;bottom:110px;transform:translateX(-50%);display:none;pointer-events:none;' +
+  'padding:8px 16px;border-radius:8px;background:rgba(8,12,24,0.75);color:#fff;font:600 15px system-ui,sans-serif';
+document.body.append(boardPrompt);
+
 const menu = new Menu(document.getElementById('menu')!);
 // UI-Klicks in Menü und Inventar: kurzer Klick-Ton (Delegation, damit neue Buttons gelten).
 document.addEventListener('click', (e) => {
@@ -307,7 +329,7 @@ if (params.has('orbit')) {
   mode = 'flight';
 }
 hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
-shipMesh.visible = mode === 'walk';
+shipMesh.visible = mode === 'walk' || thirdPerson;
 
 // Tasten-Hilfe: kurze Tabelle, per H ein- und ausblendbar.
 const keysEl = document.createElement('div');
@@ -328,6 +350,7 @@ const KEY_HELP: [string, string][] = [
   ['E', 'Schiff ein-/aussteigen'],
   ['L / B', 'Flug: hier landen / zur Basis'],
   ['R', 'Schiff rufen'],
+  ['V', '1. / 3. Person'],
   ['M / F3 / F4', 'Ton / Debug / Markierung'],
   ['Esc / H', 'Menü / diese Hilfe'],
 ];
@@ -400,7 +423,7 @@ function clearInputs(): void {
 
 function setMode(next: 'walk' | 'flight'): void {
   mode = next;
-  shipMesh.visible = next === 'walk'; // im Flug sitzt man drin
+  if (next === 'walk') parkShipMesh();
   clearInputs();
   hint.textContent = next === 'walk' ? HINT_WALK : HINT_FLIGHT;
 }
@@ -467,6 +490,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (menu.isOpen) return;
+  if (boarding) return;
   if (invPanel.isOpen()) {
     if (e.code === 'KeyI' || e.code === 'KeyE') {
       invPanel.close();
@@ -483,6 +507,12 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyH') {
     keysEl.style.display = keysEl.style.display === 'none' ? 'block' : 'none';
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyV') {
+    thirdPerson = !thirdPerson;
+    localStorage.setItem(VIEW_KEY, thirdPerson ? 'third' : 'first');
     e.preventDefault();
     return;
   }
@@ -643,10 +673,54 @@ function distanceToShip(): number {
   return walker.position.distanceTo(shipFeet());
 }
 
+/** Am Schiff: erst die Animation, dann abheben. Creative (F aus der Ferne): sofort starten. */
 function boardShip(): void {
-  const from = distanceToShip() <= BOARD_REACH_M ? shipFeet() : walker.position;
-  flight.takeoff(from, walker.yaw, walker.pitch);
-  setMode('flight');
+  if (distanceToShip() > BOARD_REACH_M) {
+    flight.takeoff(walker.position, walker.yaw, walker.pitch);
+    setMode('flight');
+    return;
+  }
+  const from = walker.position.clone();
+  const side = from.clone().sub(shipFeet());
+  const up = from.clone().normalize();
+  side.addScaledVector(up, -side.dot(up)).normalize();
+  walker.velocity.set(0, 0, 0);
+  lmbHeld = false;
+  clearInputs();
+  boarding = { t: 0, from, side };
+}
+
+/** Figur springt in den Sitz; die Kamera schaut von außen zu. */
+function updateBoarding(dt: number): void {
+  if (!boarding) return;
+  if (!menu.isOpen) boarding.t += dt;
+  const pose = boardPose(boarding.t);
+  const up = boarding.from.clone().normalize();
+  shipMesh.visible = true;
+  setShipCanopy(shipMesh, pose.canopy);
+  const seat = shipSeat(shipMesh, new THREE.Vector3());
+
+  // Sprungbogen vom Standplatz in den Sitz (Sitzhöhe = Hüfte der Figur).
+  const pos = boarding.from.clone().lerp(seat.clone().addScaledVector(up, -0.6), pose.jump);
+  pos.addScaledVector(up, Math.sin(pose.jump * Math.PI) * 1.8);
+  avatar.root.visible = true;
+  avatar.root.position.copy(pos);
+  const face = seat.clone().sub(boarding.from);
+  face.addScaledVector(up, -face.dot(up)).normalize();
+  const x = new THREE.Vector3().crossVectors(face, up);
+  avatar.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, face.clone().negate()));
+  avatar.animate(0, 0, pose.jump > 0 && pose.jump < 1, dt);
+
+  camera.position.copy(boarding.from).addScaledVector(boarding.side, 6).addScaledVector(up, 4);
+  camera.up.copy(up);
+  camera.lookAt(shipFeet().addScaledVector(up, 1.8));
+
+  if (pose.done) {
+    boarding = null;
+    setShipCanopy(shipMesh, 0);
+    flight.takeoff(shipFeet(), walker.yaw, walker.pitch);
+    setMode('flight');
+  }
 }
 
 /** Schiff an der Stelle unter dem Flugpunkt parken und daneben aussteigen. */
@@ -675,6 +749,69 @@ function recallShip(): void {
   refreshShip();
   scheduleSave();
   showStoryMessage('Schiff gerufen – es steht vor dir.');
+}
+
+/**
+ * Läuft nach applyToCamera (Kamera steht in 1. Person, planet-lokal): stellt Figur bzw. Schiff
+ * und rückt die Kamera in der 3. Person nach hinten.
+ */
+function updateView(dt: number): void {
+  const walking = mode === 'walk';
+  const body = walking ? walker.position : flight.position;
+  const up = body.clone().normalize();
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  const flat = look.clone().addScaledVector(up, -look.dot(up)).normalize();
+
+  avatar.root.visible = walking && thirdPerson;
+  shipMesh.visible = walking || thirdPerson;
+  if (walking) {
+    avatar.root.position.copy(walker.position);
+    const x = new THREE.Vector3().crossVectors(flat, up);
+    avatar.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, flat.clone().negate()));
+    const v = walker.velocity;
+    const speed = v.clone().addScaledVector(up, -v.dot(up)).length();
+    avatar.animate(speed, walker.pitch, !walker.onGround, dt);
+  } else if (thirdPerson) {
+    // Schiff unter den Flugpunkt hängen; Nase folgt dem Blick, aber nicht bis senkrecht.
+    const pitch = Math.max(-0.5, Math.min(0.5, flight.pitch));
+    const nose = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
+    const top = up.clone().addScaledVector(nose, -up.dot(nose)).normalize();
+    const x = new THREE.Vector3().crossVectors(top, nose);
+    shipMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, top, nose));
+    const height = Math.max(world.groundRadiusAt(up), flight.position.length() - 2 * SHIP_SCALE);
+    shipMesh.position.copy(up).multiplyScalar(height);
+    setShipFlying(shipMesh, true, Math.min(1, flight.velocity.length() / 60));
+  }
+
+  const head = walking ? walker.position.clone().addScaledVector(up, HEAD_M) : flight.position;
+  headRender.set(head.x - frame.origin.x, head.y - frame.origin.y, head.z - frame.origin.z);
+  if (!thirdPerson) return;
+
+  const wanted = head.clone()
+    .addScaledVector(look, walking ? -4.5 : -16)
+    .addScaledVector(up, walking ? 0.7 : 3.5);
+  // Nicht durch Wände oder unter den Boden: Strahl vom Kopf zur Kamera.
+  const offset = wanted.clone().sub(head);
+  let dist = offset.length();
+  offset.normalize();
+  if (walking) {
+    raycaster.set(headRender, offset);
+    raycaster.far = dist;
+    const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
+    raycaster.far = Infinity;
+    if (hit) dist = Math.max(0.3, hit.distance - 0.3);
+  }
+  camera.position.copy(head).addScaledVector(offset, dist);
+  const camDir = camera.position.clone().normalize();
+  const floor = world.groundRadiusAt(camDir) + 0.4;
+  if (!walking && camera.position.length() < floor) camera.position.copy(camDir).multiplyScalar(floor);
+  if (dist < 1.2) avatar.root.visible = false; // Kamera steckt sonst im Helm
+}
+
+/** Zurück auf den Standplatz, wenn das Flugschiff nicht mehr gebraucht wird. */
+function parkShipMesh(): void {
+  setShipFlying(shipMesh, false, 0);
+  refreshShip();
 }
 
 function handleItemKey(code: string): boolean {
@@ -749,7 +886,7 @@ function scheduleSave(): void {
 function lookTarget(): { cell: ReturnType<typeof cellAt>; key: string } | null {
   raycaster.setFromCamera(CENTER, camera);
   const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
-  if (!hit || !hit.face || hit.distance > REACH_M) return null;
+  if (!hit || !hit.face || hit.point.distanceTo(headRender) > REACH_M) return null;
   const p = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
   p.x += frame.origin.x;
   p.y += frame.origin.y;
@@ -762,7 +899,7 @@ function lookTarget(): { cell: ReturnType<typeof cellAt>; key: string } | null {
 function placeTarget(): void {
   raycaster.setFromCamera(CENTER, camera);
   const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
-  if (!hit || !hit.face || hit.distance > REACH_M) return;
+  if (!hit || !hit.face || hit.point.distanceTo(headRender) > REACH_M) return;
   const inside = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
   inside.x += frame.origin.x;
   inside.y += frame.origin.y;
@@ -835,6 +972,7 @@ function updateMining(dt: number): void {
   const active =
     lmbHeld &&
     mode === 'walk' &&
+    !boarding &&
     document.pointerLockElement === renderer.domElement &&
     !menu.isOpen &&
     !invPanel.isOpen();
@@ -849,7 +987,7 @@ function updateMining(dt: number): void {
 }
 
 document.addEventListener('mousedown', (e) => {
-  if (document.pointerLockElement !== renderer.domElement || mode !== 'walk') return;
+  if (document.pointerLockElement !== renderer.domElement || mode !== 'walk' || boarding) return;
   if (e.button === 0) lmbHeld = true;
   if (e.button === 2) placeTarget();
 });
@@ -912,7 +1050,9 @@ renderer.setAnimationLoop(() => {
   const sub = dt / steps;
   // ESC-Menü pausiert die Simulation; Streaming/Rendering laufen weiter.
   if (!menu.isOpen) {
-    if (mode === 'walk') {
+    if (boarding) {
+      // Während des Einsteigens bewegt sich niemand.
+    } else if (mode === 'walk') {
       for (let i = 0; i < steps; i++) walker.update(sub, input);
     } else {
       for (let i = 0; i < steps; i++) flight.update(sub, flightInput);
@@ -921,6 +1061,17 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 'walk') walker.applyToCamera(camera);
   else flight.applyToCamera(camera);
+  if (boarding) updateBoarding(dt);
+  if (!boarding) {
+    // Am Ende der Animation wurde gerade gestartet: Kamera aus dem Flugzustand setzen.
+    if (mode === 'flight') flight.applyToCamera(camera);
+    updateView(dt);
+  }
+  cockpit.show(mode === 'flight' && !thirdPerson);
+  boardPrompt.style.display =
+    mode === 'walk' && !boarding && !menu.isOpen && !invPanel.isOpen() && distanceToShip() <= BOARD_REACH_M
+      ? 'block'
+      : 'none';
 
   // Floating Origin: Rebasing (CPU float64), dann alles in den Render-Raum
   // verschieben. Kamera-Quaternion bleibt dabei unverändert (Translation).

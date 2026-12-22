@@ -95,6 +95,8 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 ## Phase 2 – Nahtloser Weltraum-Übergang
 
 > Stand 2026-12-22: Erster Schritt umgesetzt – vorgefertigtes Schiff (Modell, Standplatz wird gespeichert), Einsteigen mit **E** (Story: nur am Schiff, Creative: **F** von überall), Aussteigen mit **E** unter 8 m Höhe, **L** landet direkt darunter, **B** fliegt zur Basis, **R** ruft das Schiff, Flug-Anzeige mit Höhe/Tempo. Im Browser geprüft: Rufen, Einsteigen, Landen, Aussteigen. **Nicht geprüft:** Orbit-Runde und Speichern über einen Neuladevorgang. LOD, Atmosphäre und Streaming-Notbremse sind offen.
+> Nachtrag: Schiffsmodell und Astronaut aus ELMOS SKY übernommen; **V** wechselt zwischen 1. und 3. Person (zu Fuß und im Flug).
+> Nachtrag: Hinweis „E einsteigen“ am Schiff, Einsteige-Animation und angedeutetes Cockpit in der 1. Person.
 
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*
 - [ ] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion
