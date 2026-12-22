@@ -208,17 +208,26 @@ export class Walker {
     [-HALF_WIDTH, -HALF_WIDTH],
   ];
 
+  /**
+   * Körper-Sample: Versatz (r, f) in Fußhöhe, dann radial um h angehoben. So liegen alle
+   * Höhen eines Samples in derselben Voxel-Säule. Parallel zum „Oben“ der Mitte versetzt
+   * wichen sie durch die Kugelkrümmung um Millimeter ab: Knie traf die Wand, der Körper
+   * nicht, und eine 2-Block-Wand wurde in zwei Schritten erklommen.
+   */
+  private samplePoint(p: THREE.Vector3, r: number, f: number, h: number): THREE.Vector3 {
+    const height = p.length() + h;
+    return this.sample
+      .copy(p)
+      .addScaledVector(this.right, r)
+      .addScaledVector(this.forward, f)
+      .setLength(height);
+  }
+
   /** Prüft die Körper-Samples auf der Höhe h über p auf soliden Voxel. */
   private bodyBlocked(p: THREE.Vector3, h: number): boolean {
     const col = this.collider!;
-    const up = this.dirOf(p).clone();
     for (const [r, f] of Walker.OFFSETS) {
-      const q = this.sample
-        .copy(p)
-        .addScaledVector(this.right, r)
-        .addScaledVector(this.forward, f)
-        .addScaledVector(up, h);
-      if (col.solidAt(q)) return true;
+      if (col.solidAt(this.samplePoint(p, r, f, h))) return true;
     }
     return false;
   }
@@ -229,14 +238,9 @@ export class Walker {
    */
   private kneeTop(p: THREE.Vector3): number | null {
     const col = this.collider!;
-    const up = this.dirOf(p).clone();
     let best: number | null = null;
     for (const [r, f] of Walker.OFFSETS) {
-      const q = this.sample
-        .copy(p)
-        .addScaledVector(this.right, r)
-        .addScaledVector(this.forward, f)
-        .addScaledVector(up, KNEE);
+      const q = this.samplePoint(p, r, f, KNEE);
       if (!col.solidAt(q)) continue;
       const t = col.supportRadius(q);
       if (best === null || t > best) best = t;

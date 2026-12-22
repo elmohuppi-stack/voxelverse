@@ -66,6 +66,21 @@ describe('Walker mit Voxel-Kollision', () => {
     expect(walker.position.distanceTo(start)).toBeLessThan(3.5);
   });
 
+  it('schräg gegen eine 2-Block-Wand gedrückt klettert der Läufer nicht hoch', () => {
+    // Regression (Browser-Check Phase 1): Seed/Lage aus dem Fund, Walker rutscht an der Wand entlang.
+    const world = new VoxelWorld(RADIUS, createTerrain(4242, true));
+    for (let di = -3; di <= 3; di++) {
+      for (let dj = -3; dj <= 3; dj++) {
+        for (const k of [1, 2]) world.setBlock(2, 230 + di, 184 + dj, k, STONE);
+      }
+    }
+    const walker = new Walker((d) => world.groundRadiusAt(d), RADIUS, new THREE.Vector3(0.2, 1, 0.1), {
+      supportRadius: (p) => world.supportRadius(p),
+      solidAt: (p) => world.solidAt(p),
+    });
+    expect(simulate(walker, 3, WALK)).toBeLessThan(0.6); // Start liegt 0,5 m über Grund
+  });
+
   it('eine 1 Block hohe Stufe wird erklommen', () => {
     const { world, walker, cell } = setup();
     ring(world, cell, 1);

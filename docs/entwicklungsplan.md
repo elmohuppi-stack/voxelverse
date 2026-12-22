@@ -68,7 +68,8 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ## Phase 1 – Begehbarer, veränderbarer Voxel-Planet
 
-- [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) – voller LOD-Ring (2/4/8 m) bleibt Phase 2
+> **Abgeschlossen 2026-12-22** (Abnahme im eingebauten Browser durch Claude, Apple M2). Der Quadtree-Punkt ist nach Phase 2 verschoben ([review.md](./review.md) E20).
+
 - [x] Naht Voxel-Patch ↔ Heightfield schließen (Stitching): Maske = `coveredRadius` (kein Overlap/Z-Fight, keine „gemischten" Löcher) + Heightfield-Vertex-Displacement blendet am Mask-Rand von Block-Oberkante−ε über einen 24-m-Ring auf glatt → Treppenstufe/Karomuster wird zur flachen Rampe *(2026-12-21: `planetMesh.ts` Blend-Ring, `main.ts` Maske; Typecheck/71 Tests/Build grün)*
   - **Nachzug 2026-12-21 (User-Screenshot tiefes Loch):** HUD zeigte `Maske Infinity m` – bei Vollabdeckung (`374/374 · Queue 0`) lieferte `computeCoveredRadius()` `Infinity`, und der Shader discardet bei `distance < Infinity` die **ganze** glatte Kuppel; `smoothstep(Inf, Inf+24)` wird NaN. Jetzt = `reach` (232 m), Regressionstest in `manager.test.ts` (71 Tests, Typecheck, Build grün).
   - **Browser-Check User 2026-12-21 (bestanden):** `?planet=test`, HUD `Maske 232 m · Chunks 374/374 · Queue 0 · Edits 19 · FPS 60 · Gen ⌀ 2,0 ms · max 3,7 ms`. Horizont: glatte Kuppel durchgehend sichtbar, **kein Himmelsloch und kein blaues Band**; Übergang Voxel→glatt als Rampe ohne Treppenstufe/Karo-Spalte. Nahe Bereich (1 m-Blöcke) rissfrei. F4-Overlay schaltbar (`Overlay aus (F4)`). Reload hält das tiefe Loch (`Edits 19` unverändert).
@@ -77,22 +78,23 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
     - **Browser-Check User 2026-12-21 (bestanden):** `?planet=test&seed=1337&orbit=1`, 446 m Höhe, Face −Y → Silhouette **glatt rund**, keine Himmels-Bisse und keine Tab-Rechtecke mehr an der Würfelkante (vorher Sägezahn). HUD `Maske 160 m (Sehne) · Bogen 165 m · Chunks 350/350 · Queue 0 · FPS 60 · Rebases 9 · Origin-Distanz 5103 m · Near 8,93 m` – passt zur berechneten Kappe (166,6 / 171,9 m für ρp = 0).
     - **Dabei aufgefallen (Phase 2, nicht diese Naht):** auf der Nachtseite ist der Planet fast schwarz – Tageslicht/Atmosphäre kommt erst mit „Atmosphäreneffekte (Himmel, Licht, Nebel)". `Gen max 14,8 ms` über dem 10-ms-Budget (Ausreißer, ⌀ 4,6 ms im Budget) bleibt beim Steady-State-DoD zu messen.
     - **Tab-Hinweis:** ein `Maske Infinity m`-Screenshot nach dem Fix stammt aus einem vor dem Fix geladenen Tab (Wert ist mit dem aktuellen Code nicht mehr erzeugbar) – hart neu laden.
-- [x] Bedrock-Boden (`BEDROCK=3`, unzerstörbar) unter `s-DEPTH-1`: Minen-Löcher >DEPTH bottomen auf dunklem Bedrock statt Void/durchscheinendem Heightfield; Abbauen verweigert, Bauen erlaubt *(2026-12-21: `world.ts`/`meshData.ts`/`blockTextures.ts` (5. Atlas-Kachel)/`main.ts`; Headless-Tests grün. Browser-Check User 2026-12-21: tiefes Loch auf `?planet=test` bottomt auf dunklem Bedrock, kein Void; **Reload-Persistenz bestätigt** (`Edits 19` nach Reload noch da, Loch unverändert). Noch nicht separat bestätigt: Abbau-Verweigerung per Klick auf Bedrock)*
+- [x] Bedrock-Boden (`BEDROCK=3`, unzerstörbar) unter `s-DEPTH-1`: Minen-Löcher >DEPTH bottomen auf dunklem Bedrock statt Void/durchscheinendem Heightfield; Abbauen verweigert, Bauen erlaubt *(2026-12-21: `world.ts`/`meshData.ts`/`blockTextures.ts` (5. Atlas-Kachel)/`main.ts`; Headless-Tests grün. Browser-Check User 2026-12-21: tiefes Loch auf `?planet=test` bottomt auf dunklem Bedrock, kein Void; **Reload-Persistenz bestätigt** (`Edits 19` nach Reload noch da, Loch unverändert). 2026-12-22: 8 s Abbauen auf Bedrock ändert nichts (Edits 153 → 153), Stein daneben wird abgebaut (→ 155))*
 - [x] Radiale Gravitation, Spielerbewegung auf der Kugel *(seit S1/S2 in `player/walker.ts`; Browser-Checks 2026-12-20/21 „am Boden“ über Faces/Kanten/Ecken)*
-- [x] Voxel-Kollision: Wände blockieren, Stufen ≤ 1 Block werden erklommen, Decken stoppen Sprünge, Stütze unter Dächern/Tunneln, Sturz in Löcher *(2026-12-22: `walker.ts` mit `Collider` aus `world.supportRadius`/`solidAt`; Headless-Tests in `walkerCollision.test.ts`; **Browser-Check ausstehend**)*
+- [x] Voxel-Kollision: Wände blockieren, Stufen ≤ 1 Block werden erklommen, Decken stoppen Sprünge, Stütze unter Dächern/Tunneln, Sturz in Löcher *(2026-12-22: `walker.ts` mit `Collider` aus `world.supportRadius`/`solidAt`; Headless-Tests in `walkerCollision.test.ts`; Browser-Check 2026-12-22 bestanden: Wand blockiert, 1er-Stufe wird erklommen, Sprung unter Decke 0,19 m statt 1,45 m. Dabei gefunden und behoben: eine 2-Block-Wand ließ sich durch Dagegendrücken erklimmen (Knie- und Körper-Sample lagen durch die Krümmung nicht in derselben Voxel-Säule), mit Regressionstest)*
 - [x] Bauhöhe ≤ s+12 und Reichweite ≤ 6 m für Abbauen/Bauen *(2026-12-22: in `main.ts`; Bauhöhe passt zu Streaming-Abdeckung und Stütze)*
 - [x] Mining: Blöcke abbauen *(LMB; HUD-Edits-Zähler; Browser-Check 2026-12-21 inkl. tiefes Loch bis Bedrock)*
 - [x] Building: Blöcke platzieren *(RMB, auch quer über Würfelkante; Browser-Check 2026-12-21)*
 - [x] Edit-Overlay + lokale Speicherung (sparse Delta, `worldgenVersion`) *(localStorage pro Welt; `Edits 19` überleben Reload – 2026-12-21 lokal + live bestätigt; 2026-12-22: Key pro Seed+Radius, Radius im Save, Schreibfehler sichtbar, Flush beim Verlassen, Legacy-Key lesbar)*
 
 **DoD:**
-- [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p *(Teildaten 2026-12-21: voll geladen `374/374`, `FPS 60` im Stand an der Oberfläche, `Gen ⌀ 2,0 · max 3,7 ms` – beide unter Budget. **Steady-State beim Laufen headless gemessen** (`walkSteadyState.test.ts`, 60 s · 6 m/s · R=1 km Noise): Hauptthread-Anteil ⌀ **0,19 ms**/Frame (worst 10,2 ms), Gen ⌀ 3,1 · max 4,9 ms ≤ 10-ms-Budget, Queue 0, Maske konstant 232 m → Streaming reißt nicht auf. **Offen: 60 fps Gegenlesen im Browser beim Laufen** (GPU-Anteil bei 1080p))*
+- [x] 200 m @ 1 m Voxel mit 60 fps @ 1080p *(2026-12-22, R = 1 km Noise, Viewport 1920×1080 bei DPR 2 = 3840×2160 gerendert, Apple M2: 60 s Sprint über 624 m ⌀ 60 fps, p99 17,6 ms, max 17,8 ms, kein Frame > 20 ms; Worker-Queue ≤ 1, Gen ⌀ 3,9 · max 8,1 ms)*
 - [x] 0 Cracks an allen Kanten (auf dem Testplanet verifiziert: glattes Terrain + Farbmarkierung) *(2026-12-21: Testplanet-Check bestanden – Nahtfreiheit quer über Kante/Ecke im Laufmodus, F4-Zonenoverlay; zusätzlich Horizont-Check 2026-12-21 ohne Riss/Karo/Himmelsloch)*
 - [x] Block-Edits überleben Reload *(2026-12-21: `Edits 19` nach Reload unverändert, tiefes Loch + Bedrockboden bleiben)*
 - [x] Vitest-Tests für Adjazenz/Meshing/Save-Roundtrip grün *(71 Tests grün, u. a. `world.test.ts` Save-Roundtrip/Bedrock, `manager.test.ts` Masken-Radius inkl. `Number.isFinite`-Regression)*
 
 ## Phase 2 – Nahtloser Weltraum-Übergang
 
+- [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*
 - [ ] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion
 - [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks
 - [ ] Vorgefertigtes Schiff, Arcade-Flugsteuerung
@@ -110,6 +112,8 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 ## Phase 3 – Spielbares MVP
 
 > Stand 2026-12-22 (Umsetzung ohne Browser-Abnahme, Typecheck/Tests/Build grün): **Spielmodus** Creative (unbegrenzte Blöcke, eigener Stand) / Story (Standard) per Startmenü und `?mode=` · **Anti-Softlock** Taste U (zurück an die Oberfläche) · **Export/Import** des Stands als JSON im ESC-Menü (Tab „Speichern“, nur gleiche Welt/Modus) · **Audio-Minimal** per WebAudio (Abbauen, Bauen, Handwerk, UI-Klick; M = Ton aus) · **Story-Minimum**: Wrack, 3 Logs, Blaupause als Marker, Taste E zum Lesen/Aufnehmen, Fortschritt im Spielstand. · **Onboarding**: Checkliste „Erste Schritte“ hakt sich aus dem Spiel selbst ab (Gehen, Abbauen, Setzen, Scannen, Handwerk, Log, Blaupause)
+>
+> Seitdem dazugekommen (ebenfalls ohne Abnahme): Stapel-Inventar mit 2×2-Herstellen, 3×3-Werkbank, Abbauen mit Werkzeug-Zeit (Spitzhacke, Schaufel), kompakte Tastenhilfe.
 
 · **Blaupause** schaltet das Rezept „4 Barren → 1 Kiste“ frei (Kiste noch ohne Verwendung) · **Einstellungen** Grafikqualität Niedrig/Hoch (wirkt nach Neuladen) · **persist()** beim Start angefragt · **Story-Stand** im Status-Tab
 

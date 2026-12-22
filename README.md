@@ -41,4 +41,4 @@ npm run build    # Typecheck + Produktions-Build
 
 ## Status und nächster Schritt
 
-Phase 0 ist abgeschlossen (Gate Phase 0 → 1 erfüllt). Phase 1 ist im Gange: Voxel-Kollision (Wände, Stufen ≤ 1 Block, Decken), Speichern pro Welt (Seed + Radius), Bauhöhe und Reichweite begrenzt, Worker mit Neustart bei Absturz. Offen: Browser-Check der 60 fps beim Laufen und der Abbau-Verweigerung auf Bedrock, Entscheidung zum Quadtree-Punkt. Fortschritt: [docs/entwicklungsplan.md](docs/entwicklungsplan.md).
+Phase 0 und Phase 1 sind abgeschlossen. Aus Phase 3 ist eine erste Fassung vorgezogen (Spielmodi, Inventar, Werkbank, Werkzeuge, Scanner, Story-Minimum, Export/Import), aber noch nicht abgenommen. Als Nächstes kommt Phase 2, der nahtlose Weltraum-Übergang. Fortschritt: [docs/entwicklungsplan.md](docs/entwicklungsplan.md).

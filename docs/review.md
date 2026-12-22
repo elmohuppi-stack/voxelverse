@@ -28,6 +28,7 @@
 | E17 | Chunkgröße | **32³** (Fallback 16³ verworfen) | S3 headless gemessen: ⌀ ~4 ms, max ~6 ms (JIT-warm) ≤ 10-ms-Budget; dichtes (CHUNK+2)³-Volume + vorberechnete Warp-Richtungen statt String-Keys pro Zelle | 2026-12-20 |
 | E18 | Worker-Transfer konkret | Transferable ArrayBuffers, Worker-Pool (≤ 3), Edit-Snapshot pro Request | Kein COOP/COEP nötig; stateless Requests vermeiden veralteten Worker-Zustand; Versions-Guard im Manager verwirft alte Ergebnisse | 2026-12-20 |
 | E19 | Masken-Metrik | Heightfield-Maske + Blend-Ring werden aus der Voxel-Abdeckung in **Bogenmaß → Sehnenlänge** umgerechnet (`core/maskMetric.ts`), nie Planar-Meter direkt ins Uniform | `coveredRadius` ist Face-Grid-Planarmaß, der Shader vergleicht 3D-Sehne; auf R = 200 m discardierte das die glatte Kuppel 75 m über die Voxel-Kappe hinaus (Orbit: Sägezahn + Himmelsring). Zu klein = harmlos (Voxel verdeckt Heightfield), zu groß = Loch | 2026-12-21 |
+| E20 | Quadtree-Zeitpunkt | Quadtree, Skirts und LOD-Ring (2/4/8 m) kommen in **Phase 2**, nicht Phase 1 | Phase 1 erreicht ihr DoD ohne Quadtree (60 fps, rissfrei); gebraucht wird er erst für den Übergang Orbit ↔ Boden | 2026-12-22 |
 
 **Noch offen (bewusst):** AO ja/nein (in S2 messen) · konkrete Chunk-Key-/Adjazenz-Implementierung (S2, Spec-Entwurf vorhanden) · Hosting COOP/COEP (nur noch relevant, falls später SharedArrayBuffer gewünscht; Transferable läuft ohne) · Reisezeiten-Gefühl (Phase 4).
 
