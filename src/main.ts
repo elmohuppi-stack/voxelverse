@@ -12,6 +12,9 @@ import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
 import { Inventory, ITEM_INGOT } from './game/inventory';
 import { breakTime, MiningState } from './game/mining';
+import { BOARD_REACH_M, EXIT_MAX_ALT_M, Ship } from './game/ship';
+import { buildShipMesh, placeShipMesh } from './world/shipMesh';
+import { createFlightHud } from './ui/flightHud';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
@@ -56,6 +59,8 @@ const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
 const inv = new Inventory();
 const story = new StoryProgress();
+const ship = new Ship();
+let savedShip: unknown = null;
 const onboarding = new Onboarding(gameMode === 'story');
 const invUi = createInventoryUi(document.getElementById('inv')!);
 // Inventar (Taste I) und Werkbank-Fenster (Rechtsklick auf eine Werkbank), Minecraft-Stil.
@@ -84,6 +89,7 @@ inv.add(STONE, 32);
       const saved = JSON.parse(raw) as { inventory?: unknown; story?: unknown };
       inv.fromJSON(saved.inventory);
       story.fromJSON(saved.story);
+      savedShip = (saved as { ship?: unknown }).ship;
       onboarding.fromJSON((saved as { onboarding?: unknown }).onboarding);
     } catch {
       // kaputtes Inventar: Start mit leerem Inventar, Edits bleiben
@@ -100,7 +106,12 @@ function writeSave(): void {
   try {
     localStorage.setItem(
       SAVE_KEY,
-      world.serialize({ inventory: inv.toJSON(), story: story.toJSON(), onboarding: onboarding.toJSON() }),
+      world.serialize({
+        inventory: inv.toJSON(),
+        story: story.toJSON(),
+        onboarding: onboarding.toJSON(),
+        ship: ship.toJSON(),
+      }),
     );
     saveStatus = 'ok';
   } catch (err) {
@@ -232,6 +243,19 @@ const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, 
 });
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
 const hud = new Hud(document.getElementById('hud')!);
+// Phase 2: das Schiff. Ohne Speicherstand steht es 14 m neben dem Spawn.
+const shipMesh = buildShipMesh();
+worldRoot.add(shipMesh);
+const refreshShip = (): void => placeShipMesh(shipMesh, ship, world.groundRadiusAt(ship.dir));
+if (!ship.fromJSON(savedShip)) {
+  const up = spawnDir.clone().normalize();
+  const ref = Math.abs(up.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const side = new THREE.Vector3().crossVectors(up, ref).normalize();
+  ship.park(up.clone().addScaledVector(side, 14 / radius).normalize(), side);
+}
+refreshShip();
+const flightHud = createFlightHud(document.body);
+
 const menu = new Menu(document.getElementById('menu')!);
 // UI-Klicks in Menü und Inventar: kurzer Klick-Ton (Delegation, damit neue Buttons gelten).
 document.addEventListener('click', (e) => {
@@ -283,6 +307,7 @@ if (params.has('orbit')) {
   mode = 'flight';
 }
 hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
+shipMesh.visible = mode === 'walk';
 
 // Tasten-Hilfe: kurze Tabelle, per H ein- und ausblendbar.
 const keysEl = document.createElement('div');
@@ -300,7 +325,9 @@ const KEY_HELP: [string, string][] = [
   ['I', 'Inventar'],
   ['G / E', 'Scan / Log lesen'],
   ['U', 'zurück an die Oberfläche'],
-  ['F / L', 'Flug / Autolandung'],
+  ['E', 'Schiff ein-/aussteigen'],
+  ['L / B', 'Flug: hier landen / zur Basis'],
+  ['R', 'Schiff rufen'],
   ['M / F3 / F4', 'Ton / Debug / Markierung'],
   ['Esc / H', 'Menü / diese Hilfe'],
 ];
@@ -373,6 +400,7 @@ function clearInputs(): void {
 
 function setMode(next: 'walk' | 'flight'): void {
   mode = next;
+  shipMesh.visible = next === 'walk'; // im Flug sitzt man drin
   clearInputs();
   hint.textContent = next === 'walk' ? HINT_WALK : HINT_FLIGHT;
 }
@@ -459,12 +487,31 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyF' && mode === 'walk') {
-    flight.takeoff(walker.position, walker.yaw, walker.pitch);
-    setMode('flight');
+    // Story: nur mit dem Schiff; Creative darf von überall starten.
+    if (gameMode === 'creative' || distanceToShip() <= BOARD_REACH_M) boardShip();
+    else showStoryMessage('Zum Fliegen ans Schiff gehen und E drücken.');
     e.preventDefault();
     return;
   }
-  if (e.code === 'KeyE' && mode === 'walk' && interactStory()) {
+  if (e.code === 'KeyE' && mode === 'walk') {
+    if (interactStory()) {
+      e.preventDefault();
+      return;
+    }
+    if (distanceToShip() <= BOARD_REACH_M) {
+      boardShip();
+      e.preventDefault();
+      return;
+    }
+  }
+  if (e.code === 'KeyE' && mode === 'flight') {
+    if (flight.altitude <= EXIT_MAX_ALT_M) disembark();
+    else showStoryMessage('Zu hoch zum Aussteigen – erst landen (L).');
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyR' && mode === 'walk') {
+    recallShip();
     e.preventDefault();
     return;
   }
@@ -475,7 +522,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyL' && mode === 'flight') {
-    flight.beginApproach(spawnDir);
+    flight.beginApproach(flight.position); // direkt unter dem Schiff landen
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyB' && mode === 'flight') {
+    flight.beginApproach(spawnDir); // zurück zum Landepad
     e.preventDefault();
     return;
   }
@@ -562,7 +614,7 @@ function showStoryMessage(text: string): void {
     el = document.createElement('div');
     el.id = 'story-msg';
     el.style.cssText =
-      'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);max-width:min(560px,90vw);' +
+      'position:fixed;left:50%;bottom:170px;transform:translateX(-50%);max-width:min(560px,90vw);' +
       'padding:12px 16px;background:rgba(10,14,20,0.85);color:#eef;border:1px solid #4a6;' +
       'border-radius:6px;font:14px/1.4 system-ui,sans-serif;z-index:20;pointer-events:none';
     document.body.appendChild(el);
@@ -581,6 +633,48 @@ function openInvWindow(kind: 'inv' | 'table'): void {
   if (document.pointerLockElement) document.exitPointerLock();
   if (kind === 'table') invPanel.openTable();
   else invPanel.openInventory();
+}
+
+function shipFeet(): THREE.Vector3 {
+  return ship.dir.clone().multiplyScalar(world.groundRadiusAt(ship.dir));
+}
+
+function distanceToShip(): number {
+  return walker.position.distanceTo(shipFeet());
+}
+
+function boardShip(): void {
+  const from = distanceToShip() <= BOARD_REACH_M ? shipFeet() : walker.position;
+  flight.takeoff(from, walker.yaw, walker.pitch);
+  setMode('flight');
+}
+
+/** Schiff an der Stelle unter dem Flugpunkt parken und daneben aussteigen. */
+function disembark(): void {
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  ship.park(flight.position, forward);
+  refreshShip();
+  const exit = ship.exitDir(radius);
+  walker.position.copy(exit).multiplyScalar(world.groundRadiusAt(exit) + 0.5);
+  walker.velocity.set(0, 0, 0);
+  walker.yaw = flight.yaw;
+  walker.pitch = 0;
+  walker.onGround = false;
+  setMode('walk');
+  scheduleSave();
+}
+
+/** Anti-Softlock: Schiff neben den Spieler holen, falls es weit weg oder verbaut ist. */
+function recallShip(): void {
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  const up = walker.position.clone().normalize();
+  forward.addScaledVector(up, -forward.dot(up)).normalize();
+  const spot = up.clone().addScaledVector(forward, 8 / radius).normalize();
+  // Quer zum Blick, damit man die Seite des Schiffs sieht.
+  ship.park(spot, new THREE.Vector3().crossVectors(forward, up));
+  refreshShip();
+  scheduleSave();
+  showStoryMessage('Schiff gerufen – es steht vor dir.');
 }
 
 function handleItemKey(code: string): boolean {
@@ -822,14 +916,7 @@ renderer.setAnimationLoop(() => {
       for (let i = 0; i < steps; i++) walker.update(sub, input);
     } else {
       for (let i = 0; i < steps; i++) flight.update(sub, flightInput);
-      if (flight.landed) {
-        flight.landingFeet(walker.position);
-        walker.velocity.set(0, 0, 0);
-        walker.yaw = flight.yaw;
-        walker.pitch = flight.pitch;
-        walker.onGround = true;
-        setMode('walk');
-      }
+      if (flight.landed) disembark();
     }
   }
   if (mode === 'walk') walker.applyToCamera(camera);
@@ -884,6 +971,7 @@ renderer.setAnimationLoop(() => {
   fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
 
   updateMining(dt);
+  flightHud.update(mode === 'flight' && !menu.isOpen, flight.altitude, flight.velocity.length(), flight.approach);
   invUi.render(inv);
   invUi.tick(performance.now());
   updateScanPointer();

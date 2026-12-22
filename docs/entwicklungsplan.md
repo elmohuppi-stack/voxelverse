@@ -94,11 +94,13 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ## Phase 2 – Nahtloser Weltraum-Übergang
 
+> Stand 2026-12-22: Erster Schritt umgesetzt – vorgefertigtes Schiff (Modell, Standplatz wird gespeichert), Einsteigen mit **E** (Story: nur am Schiff, Creative: **F** von überall), Aussteigen mit **E** unter 8 m Höhe, **L** landet direkt darunter, **B** fliegt zur Basis, **R** ruft das Schiff, Flug-Anzeige mit Höhe/Tempo. Im Browser geprüft: Rufen, Einsteigen, Landen, Aussteigen. **Nicht geprüft:** Orbit-Runde und Speichern über einen Neuladevorgang. LOD, Atmosphäre und Streaming-Notbremse sind offen.
+
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*
 - [ ] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion
 - [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks
-- [ ] Vorgefertigtes Schiff, Arcade-Flugsteuerung
-- [ ] Landung und Start von der Oberfläche
+- [x] Vorgefertigtes Schiff, Arcade-Flugsteuerung
+- [x] Landung und Start von der Oberfläche
 - [ ] Atmosphäreneffekte (Himmel, Licht, Nebel)
 - [ ] Streaming während des Anflugs: Generation-Horizont + Notbremse (Anflug verlangsamen statt ruckeln)
 - [ ] Floating Origin aus S4 integriert
