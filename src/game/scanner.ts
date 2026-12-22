@@ -1,3 +1,5 @@
+import { cross, dot, type Vec3 } from '../core/coordinates';
+
 export interface ScanResult {
   /** Anzahl Erzblöcke im Scanbereich. */
   count: number;
@@ -5,6 +7,9 @@ export interface ScanResult {
   nearest: number;
   /** Tiefe des nächsten Erzes relativ zum Spieler (negativ = darunter). */
   nearestDk: number;
+  /** Seitlicher Versatz des nächsten Erzes in Zellen. */
+  nearestDi: number;
+  nearestDj: number;
 }
 
 /**
@@ -19,6 +24,8 @@ export function scanBlocks(
   let count = 0;
   let nearest = Infinity;
   let nearestDk = 0;
+  let nearestDi = 0;
+  let nearestDj = 0;
   const r2 = radius * radius;
   for (let dk = -radius; dk <= radius; dk++) {
     for (let di = -radius; di <= radius; di++) {
@@ -31,9 +38,36 @@ export function scanBlocks(
         if (d < nearest) {
           nearest = d;
           nearestDk = dk;
+          nearestDi = di;
+          nearestDj = dj;
         }
       }
     }
   }
-  return { count, nearest, nearestDk };
+  return { count, nearest, nearestDk, nearestDi, nearestDj };
+}
+
+/**
+ * Winkel zum Ziel relativ zur Blickrichtung, in der Horizontalebene:
+ * 0 = vorne, +π/2 = rechts, ±π = hinten. `right` ist die Rechts-Achse der
+ * Kamera; sie bleibt auch beim Blick senkrecht nach unten horizontal.
+ */
+export function relativeBearing(up: Vec3, right: Vec3, toTarget: Vec3): number {
+  const forward = cross(up, right);
+  return Math.atan2(dot(toTarget, right), dot(toTarget, forward));
+}
+
+const SECTORS = [
+  'vorne',
+  'vorne rechts',
+  'rechts',
+  'hinten rechts',
+  'hinten',
+  'hinten links',
+  'links',
+  'vorne links',
+];
+
+export function bearingLabel(rad: number): string {
+  return SECTORS[(Math.round(rad / (Math.PI / 4)) + 8) % 8]!;
 }

@@ -10,12 +10,12 @@ import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
 import { Inventory, RECIPES } from './game/inventory';
-import { scanBlocks } from './game/scanner';
+import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
-import { cellAt } from './voxel/faceGrid';
+import { cellAt, columnDir } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
 import { Flight, type FlightInput } from './player/flight';
 import { Hud } from './ui/hud';
@@ -364,16 +364,51 @@ function handleItemKey(code: string): boolean {
     return true;
   }
   if (code === 'KeyG') {
-    const c = cellAt(world.grid, walker.position);
-    const res = scanBlocks(
-      (dk, di, dj) => world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk),
-      ORE,
-      16,
-    );
-    invUi.showScan(res, 16);
+    invUi.showScan(scanOre(), SCAN_RADIUS);
     return true;
   }
   return false;
+}
+
+const SCAN_RADIUS = 16;
+/** Zelle des zuletzt gefundenen nächsten Erzes, Ziel der Richtungsanzeige. */
+let scanTarget: ReturnType<typeof cellAt> | null = null;
+
+function scanOre() {
+  const c = cellAt(world.grid, walker.position);
+  const res = scanBlocks(
+    (dk, di, dj) => world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk),
+    ORE,
+    SCAN_RADIUS,
+  );
+  scanTarget =
+    res.count > 0
+      ? { face: c.face, i: c.i + res.nearestDi, j: c.j + res.nearestDj, k: c.k + res.nearestDk }
+      : null;
+  return res;
+}
+
+/** Pfeil pro Frame nachführen, damit er beim Umsehen und Laufen stimmt. */
+function updateScanPointer(): void {
+  if (!invUi.scanVisible()) return;
+  if (mode !== 'walk') return invUi.hideScan();
+  // Abgebautes Ziel: auf das nächste Vorkommen weiterspringen.
+  const t = scanTarget;
+  if (t && world.getBlock(t.face, t.i, t.j, t.k) !== ORE) invUi.showScan(scanOre(), SCAN_RADIUS);
+  if (!scanTarget) return;
+  const { face, i, j, k } = scanTarget;
+  const d = columnDir(world.grid, face, i, j);
+  const toTarget = new THREE.Vector3(d.x, d.y, d.z)
+    .multiplyScalar(world.grid.radius + k + 0.5)
+    .sub(walker.position);
+  const up = walker.position.clone().normalize();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+  const horizontal = toTarget.clone().addScaledVector(up, -toTarget.dot(up)).length();
+  invUi.pointScan(
+    relativeBearing(up, right, toTarget),
+    horizontal,
+    k - cellAt(world.grid, walker.position).k,
+  );
 }
 
 function scheduleSave(): void {
@@ -501,6 +536,7 @@ renderer.setAnimationLoop(() => {
 
   invUi.render(inv, craftOpen && mode === 'walk', mode === 'walk' && nearWorkbench());
   invUi.tick(performance.now());
+  updateScanPointer();
 
   const ms = manager.stats();
   hud.update(

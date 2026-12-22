@@ -1,5 +1,5 @@
 import { Inventory, ITEM_NAMES, RECIPES, HOTBAR_SIZE } from '../game/inventory';
-import type { ScanResult } from '../game/scanner';
+import { bearingLabel, type ScanResult } from '../game/scanner';
 
 /**
  * Hotbar, Rezeptfenster und Scan-Meldung. Alles als DOM-Text (kein innerHTML),
@@ -8,6 +8,10 @@ import type { ScanResult } from '../game/scanner';
 export interface InventoryUi {
   render(inv: Inventory, craftOpen: boolean, nearBench: boolean): void;
   showScan(result: ScanResult, radius: number): void;
+  /** Live-Richtung zum nächsten Erz, solange die Scan-Meldung sichtbar ist. */
+  pointScan(bearingRad: number, horizontalM: number, verticalM: number): void;
+  scanVisible(): boolean;
+  hideScan(): void;
   tick(nowMs: number): void;
 }
 
@@ -20,7 +24,13 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
   const scan = document.createElement('div');
   scan.className = 'scan';
   scan.hidden = true;
-  root.append(craft, hotbar, scan);
+  const scanText = document.createElement('span');
+  const arrow = document.createElement('span');
+  arrow.className = 'arrow';
+  arrow.textContent = '↑';
+  const dirText = document.createElement('span');
+  scan.append(arrow, dirText, scanText);
+  root.append(craft, scan, hotbar);
 
   let scanUntil = 0;
 
@@ -62,18 +72,35 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
 
     showScan(result, radius) {
       scan.hidden = false;
-      if (result.count === 0) {
-        scan.textContent = `Scan (${radius} m): kein Erz`;
-      } else {
-        const rel =
-          result.nearestDk === 0
-            ? 'auf deiner Höhe'
-            : result.nearestDk < 0
-              ? `${-result.nearestDk} m tiefer`
-              : `${result.nearestDk} m höher`;
-        scan.textContent = `Scan (${radius} m): ${result.count} Erzblöcke · nächstes ${result.nearest.toFixed(1)} m, ${rel}`;
-      }
-      scanUntil = performance.now() + 5000;
+      const found = result.count > 0;
+      arrow.hidden = !found;
+      dirText.hidden = !found;
+      scanText.textContent = found
+        ? `${result.count} Erzblöcke im Umkreis von ${radius} m`
+        : `Scan (${radius} m): kein Erz`;
+      scanUntil = performance.now() + 10000;
+    },
+
+    pointScan(bearingRad, horizontalM, verticalM) {
+      const below = horizontalM < 1;
+      const height =
+        verticalM === 0
+          ? 'auf deiner Höhe'
+          : verticalM < 0
+            ? `${-verticalM} m tiefer`
+            : `${verticalM} m höher`;
+      // Direkt über/unter dem Spieler zeigt der Pfeil die Höhe statt der Richtung.
+      arrow.textContent = below && verticalM < 0 ? '↓' : '↑';
+      arrow.style.transform = below ? 'none' : `rotate(${bearingRad}rad)`;
+      dirText.textContent = below
+        ? `Nächstes Erz: direkt bei dir, ${height}`
+        : `Nächstes Erz: ${bearingLabel(bearingRad)}, ${Math.round(horizontalM)} m, ${height}`;
+    },
+
+    scanVisible: () => !scan.hidden,
+
+    hideScan() {
+      scan.hidden = true;
     },
 
     tick(nowMs) {
@@ -81,4 +108,3 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
     },
   };
 }
-

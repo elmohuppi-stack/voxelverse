@@ -372,7 +372,7 @@ table.menu-keys {
 }
 #inv .slot {
   width: 104px;
-  height: 40px;
+  height: 48px;
   padding: 4px 6px;
   box-sizing: border-box;
   background: rgba(20, 28, 40, 0.7);
@@ -411,9 +411,20 @@ table.menu-keys {
   color: #ffd34d;
 }
 #inv .scan {
-  background: rgba(20, 28, 40, 0.7);
-  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(20, 28, 40, 0.75);
+  padding: 4px 12px;
   border-radius: 4px;
+}
+#inv .scan .arrow {
+  font-size: 28px;
+  line-height: 1;
+  color: #ffd34d;
+}
+#inv .scan span:last-child {
+  opacity: 0.65;
 }
 #inv [hidden] {
   display: none;
