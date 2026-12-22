@@ -213,6 +213,29 @@ describe('ChunkManager (Worker-Streaming)', () => {
     expect(manager.coveredRadius).toBeGreaterThanOrEqual(VIEW_RADIUS_M);
   });
 
+  it('meldet nur Abdeckung, in der jede Spalte wirklich geladen ist (gezackter Rand)', () => {
+    for (const [i, j] of [[1000, 1000], [1200, 900], [1326, 788], [1215, 940]]) {
+      const { manager, backend, world } = setup();
+      const pos = scale(columnDir(world.grid, 2, i, j), RADIUS + world.surfaceK(2, i, j) + 2);
+      let responded = 0;
+      for (let frame = 0; frame < 600; frame++) {
+        manager.update(pos);
+        for (const r of backend.requests.slice(responded)) backend.respond(r.id, r.coord, fakeMesh());
+        responded = backend.requests.length;
+      }
+      const covered = manager.coveredRadius;
+      const holes: string[] = [];
+      for (let x = i - 260; x <= i + 260; x++) {
+        for (let y = j - 260; y <= j + 260; y++) {
+          if (Math.hypot(x - i, y - j) > covered) continue;
+          const key = chunkKey(world.chunkOf(2, x, y, world.surfaceK(2, x, y)));
+          if (!manager.meshes.has(key)) holes.push(key);
+        }
+      }
+      expect([...new Set(holes)], `Spieler ${i}/${j}, Abdeckung ${covered} m`).toEqual([]);
+    }
+  });
+
   it('streamt Nachbar-Face-Chunks, wenn der Spieler nahe der Kante steht', () => {
     const { manager, backend, world } = setup();
     const i = world.grid.size - 5;

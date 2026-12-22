@@ -191,10 +191,14 @@ export class ChunkManager {
         }
       }
     }
-    // Vollständig abgedeckt = reach (nicht Infinity): bei Infinity discarded der
-    // Shader `distance(...) < uMaskRadius` die ganze glatte Kuppel, und der
-    // Blend-Ring smoothstep(Inf, Inf+ring) wird NaN.
-    return nearest === Infinity ? this.reach : Math.max(0, nearest - CHUNK);
+    // Vollständig abgedeckt = endlicher Wert (nicht Infinity): bei Infinity discarded
+    // der Shader `distance(...) < uMaskRadius` die ganze glatte Kuppel, und der
+    // Blend-Ring smoothstep(Inf, Inf+ring) wird NaN. Säulen werden nach ihrem
+    // Mittelpunkt ausgewählt, der Rand ist also gezackt: lückenlos ist nur reach
+    // minus die halbe Chunk-Diagonale.
+    return nearest === Infinity
+      ? this.reach - CHUNK * Math.SQRT1_2
+      : Math.max(0, nearest - CHUNK);
   }
 
   get coveredRadius(): number {
