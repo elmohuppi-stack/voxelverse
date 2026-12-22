@@ -101,5 +101,5 @@ describe('Steady-State beim Laufen (Phase-1-DoD, headless)', () => {
     expect(st.loaded).toBeGreaterThan(200);
     expect(st.queued).toBeLessThan(60);
     expect(Number.isFinite(st.coveredRadius)).toBe(true);
-  });
+  }, 60_000); // 60 s Simulation brauchen auf shared Runnern > 5 s (Vitest-Default)
 });
