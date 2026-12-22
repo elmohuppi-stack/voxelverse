@@ -81,6 +81,11 @@ export class Walker {
     initEast(this.position, this.east);
   }
 
+  /** Fußposition mit derselben Stufen-Glättung wie das Auge (für Figur und 3.-Person-Kamera). */
+  visualFeet(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.position).addScaledVector(this.tmp.copy(this.position).normalize(), -this.eyeLag);
+  }
+
   /**
    * Anti-Softlock: setzt den Läufer auf die oberste Blockfläche über sich selbst
    * (z. B. aus einem tiefen Loch oder Tunnel) und stoppt die Bewegung.

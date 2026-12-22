@@ -87,3 +87,44 @@ describe('A/D drehen statt seitlich laufen', () => {
     expect(walker.position.distanceTo(start)).toBeLessThan(0.5);
   });
 });
+
+const unit = (p: { x: number; y: number; z: number }) => {
+  const l = Math.hypot(p.x, p.y, p.z);
+  return { x: p.x / l, y: p.y / l, z: p.z / l };
+};
+
+describe('visualFeet (Figur in der 3. Person)', () => {
+  it('nimmt Stufen weich, während die Fußposition springt', () => {
+    // Treppe: alle paar Meter eine Stufe von 1 m.
+    const ground = (d: { x: number; y: number; z: number }) => 1000 + Math.floor((Math.acos(d.y) * 1000) / 3);
+    const stairs = {
+      supportRadius: (p: { x: number; y: number; z: number }) => ground(unit(p)),
+      solidAt: (p: { x: number; y: number; z: number }) => Math.hypot(p.x, p.y, p.z) < ground(unit(p)),
+    };
+    const walker = new Walker(ground, 1000, new THREE.Vector3(0.001, 1, 0), stairs);
+    const feet = new THREE.Vector3();
+    simulate(walker, 0.5, NO_INPUT);
+    // Zur Treppe hin drehen: die Richtung wählen, in der es bergauf geht.
+    const probe = (yaw: number): number => {
+      const w = new Walker(ground, 1000, new THREE.Vector3(0.001, 1, 0), stairs);
+      w.yaw = yaw;
+      simulate(w, 1.5, { ...NO_INPUT, forward: true });
+      return w.position.length();
+    };
+    const yaws = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    walker.yaw = yaws.reduce((a, b) => (probe(b) > probe(a) ? b : a));
+    let maxRaw = 0;
+    let maxSmooth = 0;
+    let raw = walker.position.length();
+    let smooth = walker.visualFeet(feet).length();
+    for (let i = 0; i < 360; i++) {
+      walker.update(1 / 120, { ...NO_INPUT, forward: true });
+      maxRaw = Math.max(maxRaw, Math.abs(walker.position.length() - raw));
+      maxSmooth = Math.max(maxSmooth, Math.abs(walker.visualFeet(feet).length() - smooth));
+      raw = walker.position.length();
+      smooth = feet.length();
+    }
+    expect(maxRaw).toBeGreaterThan(0.8);
+    expect(maxSmooth).toBeLessThan(0.2);
+  });
+});

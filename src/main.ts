@@ -268,6 +268,9 @@ worldRoot.add(avatar.root);
 /** Kopf des Läufers im Render-Raum; ab hier zählt die Reichweite zum Bauen. */
 const headRender = new THREE.Vector3();
 const HEAD_M = 1.5;
+/** Aktueller Kameraabstand zu Fuß und Dauer ohne Bodenkontakt. */
+let camDist = 0;
+let offGroundS = 0;
 const cockpit = createCockpit(renderer.domElement);
 /** Läuft gerade die Einsteige-Animation? Dann Startpunkt und Blickrichtung. */
 let boarding: { t: number; from: THREE.Vector3; side: THREE.Vector3 } | null = null;
@@ -757,7 +760,8 @@ function recallShip(): void {
  */
 function updateView(dt: number): void {
   const walking = mode === 'walk';
-  const body = walking ? walker.position : flight.position;
+  // Zu Fuß die geglättete Position: sonst springen Figur und Kamera an jeder Stufe.
+  const body = walking ? walker.visualFeet(new THREE.Vector3()) : flight.position;
   const up = body.clone().normalize();
   const look = camera.getWorldDirection(new THREE.Vector3());
   const flat = look.clone().addScaledVector(up, -look.dot(up)).normalize();
@@ -765,12 +769,14 @@ function updateView(dt: number): void {
   avatar.root.visible = walking && thirdPerson;
   shipMesh.visible = walking || thirdPerson;
   if (walking) {
-    avatar.root.position.copy(walker.position);
+    avatar.root.position.copy(body);
     const x = new THREE.Vector3().crossVectors(flat, up);
     avatar.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, flat.clone().negate()));
     const v = walker.velocity;
     const speed = v.clone().addScaledVector(up, -v.dot(up)).length();
-    avatar.animate(speed, walker.pitch, !walker.onGround, dt);
+    // An Stufen verliert der Läufer kurz den Bodenkontakt; erst echtes Fliegen zeigt die Sprunghaltung.
+    offGroundS = walker.onGround ? 0 : offGroundS + dt;
+    avatar.animate(speed, walker.pitch, offGroundS > 0.15, dt);
   } else if (thirdPerson) {
     // Schiff unter den Flugpunkt hängen; Nase folgt dem Blick, aber nicht bis senkrecht.
     const pitch = Math.max(-0.5, Math.min(0.5, flight.pitch));
@@ -783,7 +789,7 @@ function updateView(dt: number): void {
     setShipFlying(shipMesh, true, Math.min(1, flight.velocity.length() / 60));
   }
 
-  const head = walking ? walker.position.clone().addScaledVector(up, HEAD_M) : flight.position;
+  const head = walking ? body.clone().addScaledVector(up, HEAD_M) : flight.position;
   headRender.set(head.x - frame.origin.x, head.y - frame.origin.y, head.z - frame.origin.z);
   if (!thirdPerson) return;
 
@@ -800,6 +806,9 @@ function updateView(dt: number): void {
     const hit = raycaster.intersectObjects([...manager.meshes.values()], false)[0];
     raycaster.far = Infinity;
     if (hit) dist = Math.max(0.3, hit.distance - 0.3);
+    // Sofort heranrücken, aber weich zurückfahren, damit Kanten die Kamera nicht zappeln lassen.
+    camDist = dist < camDist ? dist : camDist + (dist - camDist) * (1 - Math.exp(-4 * dt));
+    dist = camDist;
   }
   camera.position.copy(head).addScaledVector(offset, dist);
   const camDir = camera.position.clone().normalize();
