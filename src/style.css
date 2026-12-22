@@ -42,9 +42,9 @@ canvas {
 
 #hint {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 12px;
+  right: 12px;
+  max-width: 360px;
   padding: 8px 14px;
   font: 13px ui-monospace, monospace;
   color: #dfe8ff;
@@ -356,7 +356,7 @@ table.menu-keys {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 120px;
+  bottom: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;

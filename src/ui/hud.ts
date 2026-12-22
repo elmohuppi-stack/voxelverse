@@ -48,9 +48,12 @@ export class Hud {
   private fps = 0;
   /** Längster Frame im aktuellen Messfenster (ms); sonst würden Ausreißer verschluckt. */
   private worstMs = 0;
-  private visible = true;
+  // Debug-HUD standardmäßig aus; F3 blendet es ein.
+  private visible = false;
 
-  constructor(private readonly el: HTMLElement) {}
+  constructor(private readonly el: HTMLElement) {
+    el.classList.add('hidden');
+  }
 
   toggle(): void {
     this.visible = !this.visible;
