@@ -16,9 +16,9 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 - [x] Gemeinsames Vite-Projekt, TypeScript strict
 - [x] Vitest eingerichtet, erste Tests laufen lokal (9 Tests grün; CI folgt)
 - [x] Debug-HUD (FPS, Position/Face, Höhe über Grund, Seed/Radius; Chunk-Grenzen/LOD-Färbung folgen mit S2)
-- [ ] Elmocraft/Frontier auf Wiederverwendbares geprüft (Ergebnis in [review.md](./review.md) §3)
-- [ ] Hosting-Check: COOP/COEP möglich? → Entscheidung Transferable vs. SharedArrayBuffer (E11)
-- [ ] [spec/coordinates.md](./spec/coordinates.md) als Arbeitsgrundlage reviewed
+- [x] Elmocraft/Frontier auf Wiederverwendbares geprüft (Ergebnis in [review.md](./review.md) §3) *(Realitätscheck dokumentiert: Gameplay/UI/Save aus Elmocraft, Fluggefühl aus Frontier, Kern neu – §3-Tabelle)*
+- [x] Hosting-Check: COOP/COEP möglich? → Entscheidung Transferable vs. SharedArrayBuffer (E11) *(E11/E18: Transferable ArrayBuffers → **kein COOP/COEP nötig**; läuft bestätigt auf games.elmarhepp.de, Worker-Streaming im Live-Betrieb seit 2026-12-20)*
+- [x] [spec/coordinates.md](./spec/coordinates.md) als Arbeitsgrundlage reviewed *(festgeschrieben 2026-12-21, Validierung §6 mit datierten Browser-Belegen)*
 
 ### Spikes (je 2–5 Tage, mit Abbruchkriterien)
 
@@ -32,7 +32,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 **S2 – Cube-Sphere-Voxel** (Make-or-Break)
 - [x] Voxel-Chunks auf allen 6 Würfelflächen, editierbar
 - [x] Rotationstabellen für Kanten-/Ecken-Adjazenz + Vitest-Tests
-- [ ] Bestanden: 0 Cracks an allen 12 Kanten + 8 Ecken, Edit bleibt erhalten
+- [x] Bestanden: 0 Cracks an allen 12 Kanten + 8 Ecken, Edit bleibt erhalten *(2026-12-21: Testplanet-Browser-Check – quer über Kante/Ecke abgebaut/gesetzt ohne Risse; `?edge=1`-Spawn gelaufen, Ecken-Overlay-Check; Edit-Persistenz über Reload)*
 - [ ] Bei Scheitern: Chunkgröße/Radius reduzieren, LOD-Stufen vereinfachen; bei grundlegendem Scheitern Darstellungsmodell ändern – nicht das Projekt
 
 > Stand 2026-12-20: Implementierung fertig (Voxel-Welt mit Edit-Overlay, Chunk-Streaming um den Spieler, Culled Meshing mit Warp auf die Kugel, Mining LMB / Bauen RMB, Reload-Persistenz via localStorage mit Seed + worldgenVersion). Headless: 22 Tests grün, u. a. Kanten-Involution, Warp-Identität an allen 12 Kanten + 8 Ecken, Save-Roundtrip; Typecheck + Build grün. Drei echte Bugs per Test gefunden und gefixt (Edge-Map ohne Kantenschritt; fixe/freie Achse je Face-Paar; Rückrichtung an Ecken). Browser-Check User: Mining/Building bestätigt (Edits 4→11→13, 60 fps, am Boden). Bekannte S2-Grenze: Voxel↔Heightfield-Patch-Naht als Treppenstufe/Karomuster sichtbar → Stitching in Phase 1. **Offen für Bestanden:** `http://localhost:5173/?edge=1` (Spawn 15 m vor Würfelkante) → über die Kante laufen (Face-Anzeige im HUD wechselt), keine Spalten/Risse an der Naht; LMB abbauen, RMB setzen, Seite neu laden → Edits noch da.
@@ -63,7 +63,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ### Gate Phase 0 → 1
 
-- [ ] S1–S4 bestanden **oder** dokumentierter Fallback beschlossen (in [review.md](./review.md))
+- [x] S1–S4 bestanden **oder** dokumentierter Fallback beschlossen (in [review.md](./review.md)) *(S1 2026-12-20, S2 2026-12-21 Testplanet-Check, S3 2026-12-20, S4 2026-12-20 – jeweils User-Browser-Check)*
 - [x] [spec/coordinates.md](./spec/coordinates.md) von „Entwurf“ auf „festgeschrieben“ aktualisiert *(2026-12-21: Status + Überschrift gesetzt, Validierungs-Checkliste §6 mit datierten Browser-Belegen abgehakt; Änderungen ab jetzt nur über die Entscheidungstabelle in [review.md](./review.md))*
 
 ## Phase 1 – Begehbarer, veränderbarer Voxel-Planet
@@ -78,13 +78,13 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
     - **Dabei aufgefallen (Phase 2, nicht diese Naht):** auf der Nachtseite ist der Planet fast schwarz – Tageslicht/Atmosphäre kommt erst mit „Atmosphäreneffekte (Himmel, Licht, Nebel)". `Gen max 14,8 ms` über dem 10-ms-Budget (Ausreißer, ⌀ 4,6 ms im Budget) bleibt beim Steady-State-DoD zu messen.
     - **Tab-Hinweis:** ein `Maske Infinity m`-Screenshot nach dem Fix stammt aus einem vor dem Fix geladenen Tab (Wert ist mit dem aktuellen Code nicht mehr erzeugbar) – hart neu laden.
 - [x] Bedrock-Boden (`BEDROCK=3`, unzerstörbar) unter `s-DEPTH-1`: Minen-Löcher >DEPTH bottomen auf dunklem Bedrock statt Void/durchscheinendem Heightfield; Abbauen verweigert, Bauen erlaubt *(2026-12-21: `world.ts`/`meshData.ts`/`blockTextures.ts` (5. Atlas-Kachel)/`main.ts`; Headless-Tests grün. Browser-Check User 2026-12-21: tiefes Loch auf `?planet=test` bottomt auf dunklem Bedrock, kein Void; **Reload-Persistenz bestätigt** (`Edits 19` nach Reload noch da, Loch unverändert). Noch nicht separat bestätigt: Abbau-Verweigerung per Klick auf Bedrock)*
-- [ ] Radiale Gravitation, Spielerbewegung auf der Kugel
-- [ ] Mining: Blöcke abbauen
-- [ ] Building: Blöcke platzieren
-- [ ] Edit-Overlay + lokale Speicherung (sparse Delta, `worldgenVersion`)
+- [x] Radiale Gravitation, Spielerbewegung auf der Kugel *(seit S1/S2 in `player/walker.ts`; Browser-Checks 2026-12-20/21 „am Boden“ über Faces/Kanten/Ecken)*
+- [x] Mining: Blöcke abbauen *(LMB; HUD-Edits-Zähler; Browser-Check 2026-12-21 inkl. tiefes Loch bis Bedrock)*
+- [x] Building: Blöcke platzieren *(RMB, auch quer über Würfelkante; Browser-Check 2026-12-21)*
+- [x] Edit-Overlay + lokale Speicherung (sparse Delta, `worldgenVersion`) *(localStorage pro Welt; `Edits 19` überleben Reload – 2026-12-21 lokal + live bestätigt)*
 
 **DoD:**
-- [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p *(Teildaten 2026-12-21: voll geladen `374/374`, `FPS 60` im Stand an der Oberfläche, `Gen ⌀ 2,0 · max 3,7 ms` – beide unter Budget; **Steady-State beim Laufen** noch nicht über mehrere Sekunden abgelesen)*
+- [ ] 200 m @ 1 m Voxel mit 60 fps @ 1080p *(Teildaten 2026-12-21: voll geladen `374/374`, `FPS 60` im Stand an der Oberfläche, `Gen ⌀ 2,0 · max 3,7 ms` – beide unter Budget. **Steady-State beim Laufen headless gemessen** (`walkSteadyState.test.ts`, 60 s · 6 m/s · R=1 km Noise): Hauptthread-Anteil ⌀ **0,19 ms**/Frame (worst 10,2 ms), Gen ⌀ 3,1 · max 4,9 ms ≤ 10-ms-Budget, Queue 0, Maske konstant 232 m → Streaming reißt nicht auf. **Offen: 60 fps Gegenlesen im Browser beim Laufen** (GPU-Anteil bei 1080p))*
 - [x] 0 Cracks an allen Kanten (auf dem Testplanet verifiziert: glattes Terrain + Farbmarkierung) *(2026-12-21: Testplanet-Check bestanden – Nahtfreiheit quer über Kante/Ecke im Laufmodus, F4-Zonenoverlay; zusätzlich Horizont-Check 2026-12-21 ohne Riss/Karo/Himmelsloch)*
 - [x] Block-Edits überleben Reload *(2026-12-21: `Edits 19` nach Reload unverändert, tiefes Loch + Bedrockboden bleiben)*
 - [x] Vitest-Tests für Adjazenz/Meshing/Save-Roundtrip grün *(71 Tests grün, u. a. `world.test.ts` Save-Roundtrip/Bedrock, `manager.test.ts` Masken-Radius inkl. `Number.isFinite`-Regression)*
