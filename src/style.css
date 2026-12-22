@@ -371,7 +371,7 @@ table.menu-keys {
   gap: 4px;
 }
 #inv .slot {
-  width: 84px;
+  width: 104px;
   height: 40px;
   padding: 4px 6px;
   box-sizing: border-box;
@@ -387,6 +387,11 @@ table.menu-keys {
 }
 #inv .key {
   opacity: 0.6;
+}
+#inv .slot .name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #inv .craft {
   background: rgba(20, 28, 40, 0.85);
