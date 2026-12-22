@@ -261,7 +261,7 @@ const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
 const HINT_WALK =
-  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
+  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
 const HINT_FLIGHT =
   'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
 

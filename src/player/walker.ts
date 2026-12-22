@@ -25,6 +25,8 @@ export interface Collider {
 const GRAVITY = 15;
 const WALK_SPEED = 6;
 const SPRINT_SPEED = 10;
+/** A/D drehen den Blick auf der Stelle (rad/s), kein Seitwärtslaufen mehr. */
+const TURN_RATE = 2.2;
 const ACCEL = 40;
 const JUMP_SPEED = 7;
 export const EYE_HEIGHT = 1.7;
@@ -99,8 +101,9 @@ export class Walker {
     this.wish.set(0, 0, 0);
     if (input.forward) this.wish.add(this.forward);
     if (input.back) this.wish.sub(this.forward);
-    if (input.right) this.wish.add(this.right);
-    if (input.left) this.wish.sub(this.right);
+    // A/D drehen die Umgebung statt seitlich zu laufen (Yaw wie bei der Maus).
+    if (input.left) this.yaw += TURN_RATE * dt;
+    if (input.right) this.yaw -= TURN_RATE * dt;
     const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
     if (this.wish.lengthSq() > 0) this.wish.normalize().multiplyScalar(speed);
 

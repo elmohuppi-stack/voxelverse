@@ -43,7 +43,8 @@ const TILES: [ViewId, string][] = [
 ];
 
 const CONTROLS: [string, string, string][] = [
-  ['Laufen', 'WASD', 'Bewegen'],
+  ['Laufen', 'W / S', 'Vor / zurück'],
+  ['Laufen', 'A / D', 'Umdrehen (Umgebung dreht sich)'],
   ['Laufen', 'Space', 'Springen'],
   ['Laufen', 'Shift', 'Sprinten'],
   ['Laufen', 'E', 'Log lesen / Fundstück aufnehmen (Story)'],

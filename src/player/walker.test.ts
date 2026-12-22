@@ -75,3 +75,15 @@ describe('unstuck (Anti-Softlock)', () => {
     expect(walker.velocity.length()).toBe(0);
   });
 });
+
+describe('A/D drehen statt seitlich laufen', () => {
+  it('ändert den Blickwinkel und bewegt die Position nicht seitlich', () => {
+    const walker = new Walker(groundOf(createTerrain(7)), 1000, new THREE.Vector3(0.2, 1, 0.1));
+    simulate(walker, 0.5, NO_INPUT);
+    const start = walker.position.clone();
+    const yaw0 = walker.yaw;
+    simulate(walker, 1, { ...NO_INPUT, right: true });
+    expect(walker.yaw).not.toBeCloseTo(yaw0, 3);
+    expect(walker.position.distanceTo(start)).toBeLessThan(0.5);
+  });
+});
