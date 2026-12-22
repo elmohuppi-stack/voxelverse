@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTerrain } from '../world/terrain';
-import { AIR, BUILD_HEADROOM, STONE, saveKeyFor, VoxelWorld } from './world';
+import { AIR, BUILD_HEADROOM, STONE, WORLDGEN_VERSION, saveKeyFor, VoxelWorld } from './world';
 import { ChunkWorkerCore } from './chunkWorkerCore';
 import { SyncBackend } from './chunkBackend';
 import type { ChunkResponse } from './chunkProtocol';
@@ -20,7 +20,7 @@ describe('Speicherung pro Welt', () => {
   });
 
   it('ältere Saves ohne Radiusfeld bleiben lesbar (Seed/Version stimmen)', () => {
-    const legacy = JSON.stringify({ seed: 5, worldgenVersion: 1, edits: [['2:5:5:5', STONE]] });
+    const legacy = JSON.stringify({ seed: 5, worldgenVersion: WORLDGEN_VERSION, edits: [['2:5:5:5', STONE]] });
     const w = new VoxelWorld(1000, createTerrain(5));
     expect(w.loadEdits(legacy)).toBe(true);
     expect(w.getBlock(2, 5, 5, 5)).toBe(STONE);

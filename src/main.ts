@@ -4,10 +4,14 @@ import { maskRadii } from './core/maskMetric';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
+import { buildSky } from './world/sky';
 import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
-import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, saveKeyFor } from './voxel/world';
+import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
+import { Inventory, RECIPES } from './game/inventory';
+import { scanBlocks } from './game/scanner';
+import { createInventoryUi } from './ui/inventoryUi';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
@@ -39,6 +43,11 @@ const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edg
 
 const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
+const inv = new Inventory();
+const invUi = createInventoryUi(document.getElementById('inv')!);
+let craftOpen = false;
+// Start-Vorrat; ein gespeichertes Inventar ersetzt ihn beim Laden.
+inv.add(STONE, 32);
 {
   // Legacy-Fallback: alter Preset-Key; loadEdits prüft Seed/Radius/Version selbst.
   let raw: string | null = null;
@@ -47,7 +56,13 @@ const world = new VoxelWorld(radius, terrain);
   } catch {
     raw = null;
   }
-  if (raw) world.loadEdits(raw);
+  if (raw && world.loadEdits(raw)) {
+    try {
+      inv.fromJSON((JSON.parse(raw) as { inventory?: unknown }).inventory);
+    } catch {
+      // kaputtes Inventar: Start mit leerem Inventar, Edits bleiben
+    }
+  }
 }
 
 // Speichern: Fehler (z. B. voll, privates Fenster) werden sichtbar statt verschluckt;
@@ -57,7 +72,7 @@ let saveStatus: 'ok' | 'error' = 'ok';
 let saveTimer = 0;
 function writeSave(): void {
   try {
-    localStorage.setItem(SAVE_KEY, world.serialize());
+    localStorage.setItem(SAVE_KEY, world.serialize({ inventory: inv.toJSON() }));
     saveStatus = 'ok';
   } catch (err) {
     saveStatus = 'error';
@@ -106,6 +121,9 @@ const spawnDir = params.has('edge')
 const frame = new FloatingOrigin(rebaseThreshold);
 const worldRoot = new THREE.Group();
 scene.add(worldRoot);
+// Himmelsverlauf: Kuppel folgt der Kamera, „Oben“ kommt vom Planetenmittelpunkt.
+const sky = buildSky();
+scene.add(sky.mesh);
 const originVec = new THREE.Vector3();
 
 // Farb-Overlay für Würfelkanten (rot) / Ecken (gelb); F4 schaltet um.
@@ -146,7 +164,7 @@ const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
 const HINT_WALK =
-  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · F Flug starten';
+  'Klicken für Maussteuerung · WASD laufen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · F Flug starten';
 const HINT_FLIGHT =
   'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
 
@@ -272,6 +290,10 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (mode === 'walk' && handleItemKey(e.code)) {
+    e.preventDefault();
+    return;
+  }
   if (mode === 'walk') {
     const key = KEY_MAP[e.code];
     if (key) {
@@ -314,6 +336,46 @@ document.addEventListener('mousemove', (e) => {
 const raycaster = new THREE.Raycaster();
 const CENTER = new THREE.Vector2(0, 0);
 
+/** Werkbank innerhalb von 3 Blöcken um den Spieler? */
+function nearWorkbench(): boolean {
+  const c = cellAt(world.grid, walker.position);
+  for (let dk = -3; dk <= 3; dk++)
+    for (let di = -3; di <= 3; di++)
+      for (let dj = -3; dj <= 3; dj++)
+        if (world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk) === WORKBENCH) return true;
+  return false;
+}
+
+/** Item-Tasten: 1–9 wählen den Slot, im Rezeptfenster herstellen; C Rezepte; G Scan. */
+function handleItemKey(code: string): boolean {
+  const digit = /^Digit([1-9])$/.exec(code);
+  if (digit) {
+    const n = Number(digit[1]) - 1;
+    if (craftOpen) {
+      const recipe = RECIPES[n];
+      if (recipe && nearWorkbench() && recipe.needsWorkbench && inv.craft(recipe)) scheduleSave();
+    } else {
+      inv.select(n);
+    }
+    return true;
+  }
+  if (code === 'KeyC') {
+    craftOpen = !craftOpen;
+    return true;
+  }
+  if (code === 'KeyG') {
+    const c = cellAt(world.grid, walker.position);
+    const res = scanBlocks(
+      (dk, di, dj) => world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk),
+      ORE,
+      16,
+    );
+    invUi.showScan(res, 16);
+    return true;
+  }
+  return false;
+}
+
 function scheduleSave(): void {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(writeSave, 400);
@@ -344,7 +406,13 @@ function editTarget(place: boolean): void {
   }
   // Bedrock ist unzerstörbar: Abbauen verweigern, Bauen darauf bleibt erlaubt.
   if (!place && world.getBlock(cell.face, cell.i, cell.j, cell.k) === BEDROCK) return;
-  world.setBlock(cell.face, cell.i, cell.j, cell.k, place ? STONE : AIR);
+  // Platzieren braucht einen Block im gewählten Slot; Abbauen legt ihn ins Inventar.
+  const placeId = inv.selectedBlock;
+  if (place && (placeId === AIR || inv.count(placeId) < 1)) return;
+  const mined = place ? AIR : world.getBlock(cell.face, cell.i, cell.j, cell.k);
+  world.setBlock(cell.face, cell.i, cell.j, cell.k, place ? placeId : AIR);
+  if (place) inv.take(placeId);
+  else inv.add(mined);
   manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
   scheduleSave();
 }
@@ -423,9 +491,16 @@ renderer.setAnimationLoop(() => {
   // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
   camera.near = Math.max(0.1, alt * 0.02);
   camera.updateProjectionMatrix();
+  // Himmel: Kuppel auf die Kamera setzen, „Oben“ = Richtung vom Planetenmittelpunkt.
+  sky.mesh.position.copy(camera.position);
+  const upDir = camera.position.clone().sub(worldRoot.position).normalize();
+  sky.setUp(upDir.x, upDir.y, upDir.z);
   const fogScale = 1 + alt / 50;
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
   fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
+
+  invUi.render(inv, craftOpen && mode === 'walk', mode === 'walk' && nearWorkbench());
+  invUi.tick(performance.now());
 
   const ms = manager.stats();
   hud.update(

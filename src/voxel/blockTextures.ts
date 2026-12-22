@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ATLAS_TILES, TILE_BEDROCK, TILE_DIRT, TILE_GRASS_SIDE, TILE_GRASS_TOP } from './meshData';
+import { ATLAS_TILES, TILE_BEDROCK, TILE_DIRT, TILE_GRASS_SIDE, TILE_GRASS_TOP, TILE_ORE, TILE_WORKBENCH } from './meshData';
 
 const TILE_PX = 16;
 
@@ -58,6 +58,10 @@ export function createBlockAtlas(): THREE.Texture {
         else if (tile === TILE_DIRT) base = pick(n, BROWNS);
         // Bedrock: deutlich dunkler als Stein, damit der Lochboden als unzerstörbar lesbar ist.
         else if (tile === TILE_BEDROCK) base = hash(tile + 91, x >> 2, y >> 2) < 0.3 ? [0.16, 0.17, 0.19] : [0.24, 0.25, 0.27];
+        // Erz: Stein mit kupferbraunen Flecken, damit es im Gestein sofort auffällt.
+        else if (tile === TILE_ORE) base = hash(tile + 91, x >> 1, y >> 1) < 0.35 ? [0.62, 0.38, 0.2] : pick(n, GRAYS);
+        // Werkbank: Holzbohlen mit dunklen Fugen und Werkzeug-Andeutung.
+        else if (tile === TILE_WORKBENCH) base = y % 5 === 0 || x % 8 === 0 ? [0.22, 0.13, 0.06] : [0.5, 0.33, 0.17];
         else base = hash(tile + 91, x >> 2, y >> 2) < 0.2 ? [0.34, 0.35, 0.37] : pick(n, GRAYS);
         const mul = 0.88 + 0.24 * hash(tile + 7, x, y);
         const p = (y * canvas.width + tile * TILE_PX + x) * 4;

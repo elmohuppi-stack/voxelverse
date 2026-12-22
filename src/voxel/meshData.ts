@@ -1,15 +1,17 @@
 import { faceUVToDir, type FaceId, type Vec3 } from '../core/coordinates';
-import { CHUNK, DEPTH, type FaceGrid } from './faceGrid';
-import { AIR, BEDROCK, GRASS, STONE, type VoxelWorld } from './world';
+import { CHUNK, type FaceGrid } from './faceGrid';
+import { AIR, BEDROCK, GRASS, ORE, WORKBENCH, baseBlock, type VoxelWorld } from './world';
 
-// Pixel-Atlas (blockTextures.ts): 5 Kacheln nebeneinander, Reihenfolge fix.
+// Pixel-Atlas (blockTextures.ts): 7 Kacheln nebeneinander, Reihenfolge fix.
 // Die Farbe steckt in der Textur; Vertex-Colors sind nur Helligkeits-Tint.
-export const ATLAS_TILES = 5;
+export const ATLAS_TILES = 7;
 export const TILE_GRASS_TOP = 0;
 export const TILE_GRASS_SIDE = 1;
 export const TILE_DIRT = 2;
 export const TILE_STONE = 3;
 export const TILE_BEDROCK = 4;
+export const TILE_ORE = 5;
+export const TILE_WORKBENCH = 6;
 
 // Mildes Face-Shading (Minecraft-Anmutung): oben hell, Seiten mittel, unten dunkel.
 // Seiten bewusst nah an oben: dunkle Riser lesen sich aus der Höhe sonst als
@@ -19,6 +21,8 @@ const SHADE = [0.88, 0.88, 0.94, 0.94, 1.0, 0.72];
 function tileFor(id: number, f: number): number {
   if (id === GRASS) return f === 4 ? TILE_GRASS_TOP : f === 5 ? TILE_DIRT : TILE_GRASS_SIDE;
   if (id === BEDROCK) return TILE_BEDROCK;
+  if (id === ORE) return TILE_ORE;
+  if (id === WORKBENCH) return TILE_WORKBENCH;
   return TILE_STONE;
 }
 
@@ -87,8 +91,7 @@ export function buildChunkMeshData(
       colOf.set(`${n.face}:${n.i}:${n.j}`, base);
       for (let lk = 0; lk < P; lk++) {
         const k = k0 - 1 + lk;
-        vol[base + lk] =
-          k === s ? GRASS : k < s && k >= s - DEPTH ? STONE : k === s - DEPTH - 1 ? BEDROCK : AIR;
+        vol[base + lk] = baseBlock(n.face, n.i, n.j, k, s);
       }
     }
   }

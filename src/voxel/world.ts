@@ -19,8 +19,43 @@ export const GRASS = 1;
 export const STONE = 2;
 /** Unzerstörbarer Boden unter der abbautbaren Schicht: Minen-Löcher laufen nicht ins Void. */
 export const BEDROCK = 3;
+/** Erz: in Gesteinsadern eingestreut, liefert beim Abbau Barren-Rohstoff. */
+export const ORE = 4;
+/** Werkbank: platzierbarer Block, an dem man Rezepte herstellt. */
+export const WORKBENCH = 5;
 
-export const WORLDGEN_VERSION = 1;
+export const WORLDGEN_VERSION = 2;
+
+/** Deterministischer Hash (ganzzahlig) auf [0, 1) – gleiche Eingabe, gleiches Ergebnis. */
+function cellHash(face: number, i: number, j: number, k: number, salt: number): number {
+  let h = (face * 374761393 + i * 668265263 + j * 2147483647 + k * 1274126177 + salt * 982451653) | 0;
+  h = (h ^ (h >>> 13)) | 0;
+  h = Math.imul(h, 1274126177);
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+
+/**
+ * Ader-Erz: Cluster in 4×4×4-Zellen (ca. 10 % davon), darin jede zweite Zelle.
+ * Nur im Gestein und mindestens 4 m unter der Oberfläche.
+ */
+function isOreAt(face: number, i: number, j: number, k: number): boolean {
+  const ci = Math.floor(i / 4);
+  const cj = Math.floor(j / 4);
+  const ck = Math.floor(k / 4);
+  return cellHash(face, ci, cj, ck, 7) < 0.1 && cellHash(face, i, j, k, 11) < 0.5;
+}
+
+/**
+ * Ungeänderter Terrain-Block einer Zelle (ohne Edits). Gemeinsam genutzt von der
+ * Welt und vom Chunk-Worker, damit beide identisch erzeugen.
+ */
+export function baseBlock(face: number, i: number, j: number, k: number, s: number): number {
+  if (k === s) return GRASS;
+  if (k < s && k >= s - DEPTH) return k <= s - 4 && isOreAt(face, i, j, k) ? ORE : STONE;
+  if (k === s - DEPTH - 1) return BEDROCK;
+  return AIR;
+}
 /** Maximale Bauhöhe über der Terrain-Oberfläche (Blöcke); Streaming deckt genau diese Höhe ab. */
 export const BUILD_HEADROOM = 12;
 /** Wie weit die Stützsuche unter den Füßen maximal nach unten schaut (Blöcke). */
@@ -105,11 +140,7 @@ export class VoxelWorld {
     }
     const edit = this.edits.get(this.key(face, i, j, k));
     if (edit !== undefined) return edit;
-    const s = this.surfaceK(face, i, j);
-    if (k === s) return GRASS;
-    if (k < s && k >= s - DEPTH) return STONE;
-    if (k === s - DEPTH - 1) return BEDROCK;
-    return AIR;
+    return baseBlock(face, i, j, k, this.surfaceK(face, i, j));
   }
 
   /** Zähler für jede Änderung an den Edits; Worker-Caches werden daran invalidiert. */
@@ -161,8 +192,10 @@ export class VoxelWorld {
     };
   }
 
-  serialize(): string {
+  /** `extra` (z. B. Inventar) wird neben Seed/Version/Edits gespeichert. */
+  serialize(extra: Record<string, unknown> = {}): string {
     return JSON.stringify({
+      ...extra,
       seed: this.terrain.seed,
       radius: this.grid.radius,
       worldgenVersion: WORLDGEN_VERSION,
