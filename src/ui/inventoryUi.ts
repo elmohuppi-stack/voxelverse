@@ -1,4 +1,4 @@
-import { Inventory, ITEM_NAMES, RECIPES, HOTBAR_SIZE } from '../game/inventory';
+import { Inventory, ITEM_NAMES, HOTBAR_SIZE } from '../game/inventory';
 import { bearingLabel, type ScanResult } from '../game/scanner';
 
 /**
@@ -6,7 +6,7 @@ import { bearingLabel, type ScanResult } from '../game/scanner';
  * damit keine Zahl oder Name aus der Welt als Markup interpretiert wird.
  */
 export interface InventoryUi {
-  render(inv: Inventory, craftOpen: boolean, nearBench: boolean): void;
+  render(inv: Inventory): void;
   showScan(result: ScanResult, radius: number): void;
   /** Live-Richtung zum nächsten Erz, solange die Scan-Meldung sichtbar ist. */
   pointScan(bearingRad: number, horizontalM: number, verticalM: number): void;
@@ -18,9 +18,6 @@ export interface InventoryUi {
 export function createInventoryUi(root: HTMLElement): InventoryUi {
   const hotbar = document.createElement('div');
   hotbar.className = 'hotbar';
-  const craft = document.createElement('div');
-  craft.className = 'craft';
-  craft.hidden = true;
   const scan = document.createElement('div');
   scan.className = 'scan';
   scan.hidden = true;
@@ -29,15 +26,15 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
   arrow.className = 'arrow';
   arrow.textContent = '↑';
   scan.append(arrow, scanText);
-  root.append(craft, scan, hotbar);
+  root.append(scan, hotbar);
 
   let scanUntil = 0;
 
   return {
-    render(inv, craftOpen, nearBench) {
+    render(inv) {
       hotbar.replaceChildren();
       for (let s = 0; s < HOTBAR_SIZE; s++) {
-        const id = inv.hotbar[s];
+        const stack = inv.slots[s];
         const slot = document.createElement('div');
         slot.className = 'slot' + (s === inv.selected ? ' sel' : '');
         const key = document.createElement('span');
@@ -45,27 +42,9 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
         key.textContent = String(s + 1);
         const name = document.createElement('span');
         name.className = 'name';
-        const n = id === 0 ? 0 : inv.count(id);
-        name.textContent = id === 0 ? '' : `${ITEM_NAMES[id] ?? '?'} ${n}`;
+        name.textContent = stack ? `${ITEM_NAMES[stack.id] ?? '?'} ${stack.n}` : '';
         slot.append(key, name);
         hotbar.append(slot);
-      }
-
-      craft.hidden = !craftOpen;
-      if (craftOpen) {
-        const head = document.createElement('div');
-        head.className = 'craft-head';
-        head.textContent = nearBench
-          ? 'Rezepte (Zahl = herstellen, C = schließen)'
-          : 'Rezepte: Werkbank in der Nähe nötig (C = schließen)';
-        craft.replaceChildren(head);
-        RECIPES.forEach((r, idx) => {
-          const row = document.createElement('div');
-          const ok = nearBench && r.inputs.every(([id, n]) => inv.count(id) >= n);
-          row.className = 'recipe' + (ok ? ' ok' : '');
-          row.textContent = `${idx + 1}  ${r.name}`;
-          craft.append(row);
-        });
       }
     },
 

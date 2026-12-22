@@ -9,7 +9,7 @@ export const ONBOARDING_STEPS: { id: OnboardingStep; text: string; story: boolea
   { id: 'mine', text: 'Baue einen Block ab (linke Maustaste)', story: false },
   { id: 'place', text: 'Setze einen Block (rechte Maustaste)', story: false },
   { id: 'scan', text: 'Scanne nach Erz (G)', story: false },
-  { id: 'craft', text: 'Stelle einen Barren an der Werkbank her (C)', story: false },
+  { id: 'craft', text: 'Stelle eine Werkbank her und öffne sie (I, Rechtsklick)', story: false },
   { id: 'log', text: 'Finde ein Log des Wracks und lies es (E)', story: true },
   { id: 'blueprint', text: 'Nimm die Blaupause im Wrack auf (E)', story: true },
 ];

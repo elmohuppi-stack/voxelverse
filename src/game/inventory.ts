@@ -1,23 +1,31 @@
 import { AIR, BEDROCK, GRASS, ORE, STONE, WORKBENCH } from '../voxel/world';
 import { ITEM_BLUEPRINT } from './story';
 
+/** Gegenstände, die keine Blöcke sind, bekommen Ids ab 100 (Blöcke liegen darunter). */
+export const ITEM_INGOT = 100;
 /** Kiste: erstes Blaupausen-Produkt (noch ohne Platzierung). */
 export const ITEM_CRATE = 102;
 
-/** Gegenstände, die keine Blöcke sind, bekommen Ids ab 100 (Blöcke liegen darunter). */
-export const ITEM_INGOT = 100;
-
+/** Hotbar = Slots 0–8, Hauptinventar = Slots 9–35 (wie in Minecraft). */
 export const HOTBAR_SIZE = 9;
+export const INV_SLOTS = 36;
+export const STACK_MAX = 64;
 
-/** Blöcke, die man aus der Hotbar platzieren kann. */
-export const PLACEABLE = [STONE, GRASS, ORE, WORKBENCH] as const;
+/** Ein Stapel: Id + Menge. Leere Slots sind `null`. */
+export interface Stack {
+  id: number;
+  n: number;
+}
 
+/**
+ * Formloses Rezept: die Zutaten müssen genau in das Raster (2×2 oder 3×3), ihre
+ * Reihenfolge ist egal. `needsWorkbench` = nur am 3×3-Werkbank-Fenster.
+ */
 export interface Recipe {
   id: string;
   name: string;
   inputs: [number, number][];
   output: [number, number];
-  /** Herstellung nur in Reichweite einer Werkbank (false = überall, z. B. die erste Werkbank). */
   needsWorkbench: boolean;
   /** Rezept wird erst durch eine gefundene Blaupause freigeschaltet. */
   requiresBlueprint?: boolean;
@@ -26,21 +34,21 @@ export interface Recipe {
 export const RECIPES: Recipe[] = [
   {
     id: 'werkbank',
-    name: '4 Stein → 1 Werkbank (überall)',
+    name: '4 Stein → 1 Werkbank',
     inputs: [[STONE, 4]],
     output: [WORKBENCH, 1],
     needsWorkbench: false,
   },
   {
     id: 'barren',
-    name: '2 Erz → 1 Barren',
+    name: '2 Erz → 1 Barren (Werkbank)',
     inputs: [[ORE, 2]],
     output: [ITEM_INGOT, 1],
     needsWorkbench: true,
   },
   {
     id: 'kiste',
-    name: '4 Barren → 1 Kiste (Blaupause)',
+    name: '4 Barren → 1 Kiste (Blaupause, Werkbank)',
     inputs: [[ITEM_INGOT, 4]],
     output: [ITEM_CRATE, 1],
     needsWorkbench: true,
@@ -48,7 +56,7 @@ export const RECIPES: Recipe[] = [
   },
 ];
 
-/** Anzeigename für Items und Blöcke (für HUD und Rezepte). */
+/** Anzeigename für Items und Blöcke (für HUD und Inventar). */
 export const ITEM_NAMES: Record<number, string> = {
   [GRASS]: 'Gras',
   [STONE]: 'Stein',
@@ -60,64 +68,103 @@ export const ITEM_NAMES: Record<number, string> = {
 };
 
 export class Inventory {
-  private counts = new Map<number, number>();
-  /** Hotbar: Block-Ids pro Slot, `AIR` = leer. */
-  readonly hotbar: number[] = [STONE, GRASS, ORE, WORKBENCH, AIR, AIR, AIR, AIR, AIR];
+  readonly slots: (Stack | null)[] = Array.from({ length: INV_SLOTS }, () => null);
+  /** Gewählter Hotbar-Slot (0–8). */
   selected = 0;
 
   count(id: number): number {
-    return this.counts.get(id) ?? 0;
+    let total = 0;
+    for (const s of this.slots) if (s && s.id === id) total += s.n;
+    return total;
   }
 
-  add(id: number, n = 1): void {
-    if (id === AIR || id === BEDROCK) return;
-    this.counts.set(id, this.count(id) + n);
+  /** Legt Stücke in bestehende Stapel, dann in freie Slots. Gibt zurück, was keinen Platz fand. */
+  add(id: number, n = 1): number {
+    if (id === AIR || id === BEDROCK || n <= 0) return 0;
+    let left = n;
+    for (const s of this.slots) {
+      if (left === 0) break;
+      if (s && s.id === id && s.n < STACK_MAX) {
+        const k = Math.min(STACK_MAX - s.n, left);
+        s.n += k;
+        left -= k;
+      }
+    }
+    for (let i = 0; i < this.slots.length && left > 0; i++) {
+      if (!this.slots[i]) {
+        const k = Math.min(STACK_MAX, left);
+        this.slots[i] = { id, n: k };
+        left -= k;
+      }
+    }
+    return left;
   }
 
   /** Nimmt `n` Stück, falls vorhanden. Gibt zurück, ob es geklappt hat. */
   take(id: number, n = 1): boolean {
-    const have = this.count(id);
-    if (have < n) return false;
-    if (have === n) this.counts.delete(id);
-    else this.counts.set(id, have - n);
+    if (this.count(id) < n) return false;
+    let left = n;
+    for (let i = this.slots.length - 1; i >= 0 && left > 0; i--) {
+      const s = this.slots[i];
+      if (s && s.id === id) {
+        const k = Math.min(s.n, left);
+        s.n -= k;
+        left -= k;
+        if (s.n === 0) this.slots[i] = null;
+      }
+    }
     return true;
   }
 
-  /** Hotbar-Slot, der gerade in der Hand liegt (Block-Id oder AIR). */
+  /** Ids der Hotbar-Slots (`AIR` = leer). */
+  get hotbarIds(): number[] {
+    return this.slots.slice(0, HOTBAR_SIZE).map((s) => (s ? s.id : AIR));
+  }
+
+  /** Block im gewählten Hotbar-Slot (`AIR` = leer). */
   get selectedBlock(): number {
-    return this.hotbar[this.selected];
+    return this.slots[this.selected]?.id ?? AIR;
   }
 
   select(slot: number): void {
     if (slot >= 0 && slot < HOTBAR_SIZE) this.selected = slot;
   }
 
-  /** Rezept ausführen, wenn alle Zutaten da sind. */
-  craft(recipe: Recipe): boolean {
-    if (recipe.requiresBlueprint && this.count(ITEM_BLUEPRINT) < 1) return false;
-    if (!recipe.inputs.every(([id, n]) => this.count(id) >= n)) return false;
-    for (const [id, n] of recipe.inputs) this.take(id, n);
-    this.add(recipe.output[0], recipe.output[1]);
-    return true;
-  }
-
-  /** Alle Bestände mit Menge > 0, nach Id sortiert (für das Inventar-Overlay). */
+  /** Alle Bestände zusammengefasst, nach Id sortiert (für Übersichten). */
   entries(): [number, number][] {
-    return [...this.counts.entries()].filter(([, n]) => n > 0).sort((a, b) => a[0] - b[0]);
+    const totals = new Map<number, number>();
+    for (const s of this.slots) if (s) totals.set(s.id, (totals.get(s.id) ?? 0) + s.n);
+    return [...totals.entries()].sort((a, b) => a[0] - b[0]);
   }
 
-  toJSON(): [number, number][] {
-    return [...this.counts.entries()];
+  /** Speicherformat: [Slot, Id, Menge] je belegtem Slot. */
+  toJSON(): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    this.slots.forEach((s, i) => {
+      if (s) out.push([i, s.id, s.n]);
+    });
+    return out;
   }
 
-  /** Lädt die Zählungen; kaputte Einträge werden ignoriert. */
+  /**
+   * Lädt das Inventar. Neues Format [Slot, Id, Menge]; altes Format [Id, Menge] (vor
+   * den Slots) wird einfach eingelagert. Kaputte Einträge werden übergangen.
+   */
   fromJSON(data: unknown): void {
     if (!Array.isArray(data)) return;
-    this.counts.clear();
+    for (let i = 0; i < this.slots.length; i++) this.slots[i] = null;
+    const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
     for (const entry of data) {
-      if (!Array.isArray(entry) || entry.length !== 2) continue;
-      const [id, n] = entry;
-      if (typeof id === 'number' && typeof n === 'number' && n > 0) this.counts.set(id, Math.floor(n));
+      if (!Array.isArray(entry)) continue;
+      if (entry.length === 3) {
+        const [slot, id, n] = entry;
+        if (isInt(slot) && isInt(id) && isInt(n) && n > 0 && slot >= 0 && slot < INV_SLOTS && !this.slots[slot]) {
+          this.slots[slot] = { id, n: Math.min(STACK_MAX, n) };
+        }
+      } else if (entry.length === 2) {
+        const [id, n] = entry;
+        if (isInt(id) && isInt(n) && n > 0) this.add(id, n);
+      }
     }
   }
 }

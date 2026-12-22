@@ -1,117 +1,212 @@
-import { Inventory, ITEM_NAMES, PLACEABLE, RECIPES } from '../game/inventory';
+import { Inventory, INV_SLOTS, HOTBAR_SIZE, ITEM_NAMES, RECIPES, type Stack } from '../game/inventory';
 import { ITEM_BLUEPRINT } from '../game/story';
+import { clickStack, findRecipe, takeResult, type Grid } from '../game/crafting';
 
 /**
- * Inventar-Overlay (Taste I): alle Bestände, Rezepte mit Klick zum Herstellen und
- * Klick auf einen platzierbaren Block legt ihn in den gewählten Hotbar-Slot.
- * Der Mauszeiger ist frei, solange das Overlay offen ist (main.ts gibt Pointer-Lock ab).
+ * Minecraft-Stil: Inventar (2×2 Herstellen) mit Taste I und Werkbank (3×3) per Rechtsklick
+ * auf eine Werkbank. Stapel werden mit Maus aufgenommen, abgelegt und geteilt.
+ * Der Mauszeiger ist frei, solange das Fenster offen ist (main.ts gibt den Pointer-Lock ab).
  */
-export interface InventoryPanelCallbacks {
-  onCraft(recipeIndex: number): void;
-  onAssign(blockId: number): void;
-  onClose(): void;
+export interface InventoryPanelDeps {
+  inv: Inventory;
+  /** Nach jeder Änderung am Inventar (für Speichern). */
+  onChange(): void;
+  /** Nach erfolgreichem Herstellen (Ton, Onboarding). */
+  onCraft(): void;
 }
 
 export interface InventoryPanel {
-  open(inv: Inventory, nearBench: boolean): void;
+  openInventory(): void;
+  openTable(): void;
   close(): void;
   isOpen(): boolean;
-  /** Neu zeichnen, z. B. nach Herstellen oder Hotbar-Änderung. */
-  refresh(inv: Inventory, nearBench: boolean): void;
 }
 
-export function createInventoryPanel(root: HTMLElement, cb: InventoryPanelCallbacks): InventoryPanel {
+const CELL = 44;
+
+export function createInventoryPanel(root: HTMLElement, deps: InventoryPanelDeps): InventoryPanel {
+  const { inv } = deps;
   const el = document.createElement('div');
   el.id = 'inventory-panel';
   el.style.cssText =
-    'position:fixed;inset:0;background:rgba(5,8,12,0.72);display:none;align-items:center;' +
-    'justify-content:center;z-index:30;font:14px/1.45 system-ui,sans-serif;color:#e6ecf2';
-  root.appendChild(el);
+    'position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none;align-items:center;' +
+    'justify-content:center;z-index:30;font:13px/1.4 system-ui,sans-serif;color:#222';
+  const box = document.createElement('div');
+  box.style.cssText =
+    'background:#c6c6c6;border:3px solid #fff;border-right-color:#555;border-bottom-color:#555;' +
+    'padding:14px;position:relative;user-select:none';
+  el.append(box);
+  root.append(el);
+
+  const cursorEl = document.createElement('div');
+  cursorEl.style.cssText =
+    'position:fixed;pointer-events:none;z-index:31;display:none;width:' + (CELL - 8) + 'px;height:' +
+    (CELL - 8) + 'px;transform:translate(-50%,-50%)';
+  root.append(cursorEl);
 
   let open = false;
-  let inv: Inventory | null = null;
-  let nearBench = false;
+  let mode: 'inv' | 'table' = 'inv';
+  let grid: Grid = [];
+  let cursor: Stack | null = null;
 
-  const paint = (): void => {
-    if (!inv) return;
-    el.replaceChildren();
-    const box = document.createElement('div');
-    box.style.cssText =
-      'background:#141a22;border:1px solid #3a4658;border-radius:8px;padding:16px;' +
-      'min-width:min(520px,92vw);max-height:86vh;overflow:auto';
+  const ctx = () => ({ workbench: mode === 'table', blueprint: inv.count(ITEM_BLUEPRINT) > 0 });
 
-    const head = document.createElement('div');
-    head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px';
-    const title = document.createElement('strong');
-    title.textContent = 'Inventar (I schließt)';
-    const close = document.createElement('button');
-    close.textContent = 'Schließen';
-    close.onclick = () => cb.onClose();
-    head.append(title, close);
-    box.append(head);
+  const stackLabel = (s: Stack | null): string => (s ? `${ITEM_NAMES[s.id] ?? '?'}` : '');
 
-    const itemsTitle = document.createElement('div');
-    itemsTitle.textContent = 'Bestand – Blöcke anklicken, um sie in den gewählten Slot zu legen';
-    itemsTitle.style.margin = '6px 0';
-    box.append(itemsTitle);
-    const grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px';
-    const entries = inv.entries();
-    if (entries.length === 0) {
-      const none = document.createElement('div');
-      none.textContent = 'Noch leer – baue Blöcke ab.';
-      grid.append(none);
+  function makeSlot(s: Stack | null, onClick: (btn: 'left' | 'right') => void, big = false): HTMLElement {
+    const d = document.createElement('div');
+    const size = big ? CELL : CELL - 4;
+    d.style.cssText =
+      `width:${size}px;height:${size}px;box-sizing:border-box;position:relative;cursor:pointer;` +
+      'background:#8b8b8b;border:2px solid;border-color:#373737 #fff #fff #373737;' +
+      'display:flex;align-items:center;justify-content:center;font-size:10px;text-align:center;' +
+      'line-height:1.05;overflow:hidden;color:#fff;text-shadow:1px 1px #000';
+    if (s) {
+      d.style.background = `hsl(${(s.id * 67) % 360} 40% 42%)`;
+      const label = document.createElement('span');
+      label.textContent = stackLabel(s);
+      label.style.padding = '2px';
+      d.append(label);
+      if (s.n > 1) {
+        const n = document.createElement('span');
+        n.textContent = String(s.n);
+        n.style.cssText = 'position:absolute;right:3px;bottom:1px;font-weight:700;font-size:12px';
+        d.append(n);
+      }
     }
-    for (const [id, n] of entries) {
-      const cell = document.createElement('button');
-      const placeable = (PLACEABLE as readonly number[]).includes(id);
-      cell.textContent = `${ITEM_NAMES[id] ?? '?'} × ${n}`;
-      cell.disabled = !placeable;
-      cell.title = placeable ? 'In den gewählten Hotbar-Slot legen' : 'Nur zum Herstellen';
-      cell.onclick = () => cb.onAssign(id);
-      grid.append(cell);
-    }
-    box.append(grid);
-
-    const recTitle = document.createElement('div');
-    recTitle.style.margin = '14px 0 6px';
-    recTitle.textContent = nearBench
-      ? 'Rezepte – anklicken zum Herstellen'
-      : 'Rezepte – Werkbank in der Nähe für Barren nötig';
-    box.append(recTitle);
-    RECIPES.forEach((r, idx) => {
-      const row = document.createElement('button');
-      const allIn = r.inputs.every(([id, n]) => inv!.count(id) >= n);
-      const reachable = !r.needsWorkbench || nearBench;
-      const bpOk = !r.requiresBlueprint || inv!.count(ITEM_BLUEPRINT) >= 1;
-      row.disabled = !(allIn && reachable && bpOk);
-      row.textContent = `${r.name}`;
-      row.style.cssText = 'display:block;width:100%;text-align:left;margin:3px 0';
-      row.onclick = () => cb.onCraft(idx);
-      box.append(row);
+    d.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      onClick(e.button === 2 ? 'right' : 'left');
     });
+    d.addEventListener('contextmenu', (e) => e.preventDefault());
+    return d;
+  }
 
-    el.append(box);
-  };
+  function changed(): void {
+    paint();
+    deps.onChange();
+  }
+
+  function paint(): void {
+    box.replaceChildren();
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight:700;margin-bottom:8px;color:#333';
+    title.textContent = mode === 'table' ? 'Werkbank' : 'Inventar';
+    box.append(title);
+
+    // Herstell-Bereich
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;align-items:center;gap:14px;margin-bottom:12px';
+    const gridSize = mode === 'table' ? 3 : 2;
+    const craftGrid = document.createElement('div');
+    craftGrid.style.cssText = `display:grid;grid-template-columns:repeat(${gridSize},${CELL - 4}px);gap:2px`;
+    for (let j = 0; j < gridSize * gridSize; j++) {
+      craftGrid.append(
+        makeSlot(
+          grid[j] ?? null,
+          (btn) => {
+            const r = clickStack(grid[j] ?? null, cursor, btn);
+            grid[j] = r.slot;
+            cursor = r.cursor;
+            changed();
+          },
+        ),
+      );
+    }
+    const arrow = document.createElement('div');
+    arrow.textContent = '➜';
+    arrow.style.cssText = 'font-size:22px;color:#555';
+    const recipe = findRecipe(grid, ctx());
+    const out = makeSlot(
+      recipe ? { id: recipe.output[0], n: recipe.output[1] } : null,
+      () => {
+        if (!recipe) return;
+        const r = takeResult(grid, recipe, cursor);
+        if (!r.crafted) return;
+        cursor = r.cursor;
+        deps.onCraft();
+        changed();
+      },
+      true,
+    );
+    top.append(craftGrid, arrow, out);
+    box.append(top);
+
+    // Hauptinventar (Slots 9–35) und Hotbar (0–8)
+    const main = document.createElement('div');
+    main.style.cssText = 'display:grid;grid-template-columns:repeat(9,' + (CELL - 4) + 'px);gap:2px';
+    for (let i = HOTBAR_SIZE; i < INV_SLOTS; i++) main.append(invSlot(i));
+    box.append(main);
+    const hot = document.createElement('div');
+    hot.style.cssText = 'display:grid;grid-template-columns:repeat(9,' + (CELL - 4) + 'px);gap:2px;margin-top:10px';
+    for (let i = 0; i < HOTBAR_SIZE; i++) hot.append(invSlot(i));
+    box.append(hot);
+
+    // Rezeptliste
+    const recipes = document.createElement('div');
+    recipes.style.cssText = 'margin-top:12px;font-size:12px;color:#333';
+    recipes.textContent =
+      'Rezepte: ' + RECIPES.map((r) => `${r.name}`).join('  ·  ') +
+      '   |   Linksklick aufnehmen/ablegen · Rechtsklick halbieren · I, E oder Esc schließt';
+    box.append(recipes);
+    paintCursor();
+  }
+
+  function invSlot(i: number): HTMLElement {
+    return makeSlot(inv.slots[i], (btn) => {
+      const r = clickStack(inv.slots[i], cursor, btn);
+      inv.slots[i] = r.slot;
+      cursor = r.cursor;
+      changed();
+    });
+  }
+
+  function paintCursor(): void {
+    if (!cursor) {
+      cursorEl.style.display = 'none';
+      return;
+    }
+    cursorEl.style.display = 'flex';
+    cursorEl.replaceChildren();
+    cursorEl.style.background = `hsl(${(cursor.id * 67) % 360} 40% 42%)`;
+    cursorEl.style.border = '2px solid #000';
+    cursorEl.style.color = '#fff';
+    cursorEl.style.fontSize = '10px';
+    cursorEl.textContent = `${stackLabel(cursor)} ${cursor.n > 1 ? cursor.n : ''}`.trim();
+  }
+
+  el.addEventListener('mousemove', (e) => {
+    cursorEl.style.left = `${e.clientX}px`;
+    cursorEl.style.top = `${e.clientY}px`;
+  });
+
+  function show(m: 'inv' | 'table'): void {
+    mode = m;
+    open = true;
+    el.style.display = 'flex';
+    const size = m === 'table' ? 9 : 4;
+    if (grid.length !== size) grid = Array.from({ length: size }, () => null);
+    paint();
+  }
+
+  function close(): void {
+    if (!open) return;
+    // Stapel auf dem Mauszeiger und Raster-Inhalte zurück ins Inventar.
+    if (cursor) inv.add(cursor.id, cursor.n);
+    for (const s of grid) if (s) inv.add(s.id, s.n);
+    cursor = null;
+    grid = [];
+    open = false;
+    el.style.display = 'none';
+    paintCursor();
+    deps.onChange();
+  }
 
   return {
-    open(i, bench) {
-      inv = i;
-      nearBench = bench;
-      open = true;
-      el.style.display = 'flex';
-      paint();
-    },
-    close() {
-      open = false;
-      el.style.display = 'none';
-      inv = null;
-    },
+    openInventory: () => show('inv'),
+    openTable: () => show('table'),
+    close,
     isOpen: () => open,
-    refresh(i, bench) {
-      inv = i;
-      nearBench = bench;
-      paint();
-    },
   };
 }
+

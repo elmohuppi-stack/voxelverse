@@ -9,7 +9,7 @@ import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
-import { Inventory, PLACEABLE, RECIPES } from './game/inventory';
+import { Inventory } from './game/inventory';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
@@ -56,25 +56,13 @@ const inv = new Inventory();
 const story = new StoryProgress();
 const onboarding = new Onboarding(gameMode === 'story');
 const invUi = createInventoryUi(document.getElementById('inv')!);
-let craftOpen = false;
-// Inventar-Overlay (Taste I): Herstellen per Klick, Blöcke in den Hotbar-Slot legen.
+// Inventar (Taste I) und Werkbank-Fenster (Rechtsklick auf eine Werkbank), Minecraft-Stil.
 const invPanel = createInventoryPanel(document.body, {
-  onCraft(idx) {
-    const r = RECIPES[idx];
-    if (r && (!r.needsWorkbench || nearWorkbench()) && inv.craft(r)) {
-      scheduleSave();
-      sounds.play('craft');
-      onboarding.mark('craft');
-    }
-    invPanel.refresh(inv, nearWorkbench());
-  },
-  onAssign(id) {
-    if ((PLACEABLE as readonly number[]).includes(id)) inv.hotbar[inv.selected] = id;
-    scheduleSave();
-    invPanel.refresh(inv, nearWorkbench());
-  },
-  onClose() {
-    invPanel.close();
+  inv,
+  onChange: () => scheduleSave(),
+  onCraft: () => {
+    sounds.play('craft');
+    onboarding.mark('craft');
   },
 });
 // Start-Vorrat; ein gespeichertes Inventar ersetzt ihn beim Laden.
@@ -282,7 +270,7 @@ const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
 const HINT_WALK =
-  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · I Inventar · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
+  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · I Inventar · RMB auf Werkbank = Werkbank öffnen · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
 const HINT_FLIGHT =
   'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
 
@@ -379,6 +367,11 @@ function openMenu(): void {
 }
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && invPanel.isOpen()) {
+    invPanel.close();
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'Escape') {
     // Guard: ESC beendet auch den Pointer-Lock; das darüber geöffnete Menü
     // darf nicht vom selben Tastendruck sofort wieder geschlossen werden.
@@ -407,19 +400,16 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (menu.isOpen) return;
-  if (e.code === 'KeyI' && mode === 'walk') {
-    if (invPanel.isOpen()) {
-      invPanel.close();
-    } else {
-      clearInputs();
-      if (document.pointerLockElement) document.exitPointerLock();
-      invPanel.open(inv, nearWorkbench());
-    }
+  if (invPanel.isOpen()) {
+    if (e.code === 'KeyI' || e.code === 'KeyE') invPanel.close();
     e.preventDefault();
     return;
   }
-  // Solange das Inventar offen ist, reagieren Spielbefehle nicht.
-  if (invPanel.isOpen()) return;
+  if (e.code === 'KeyI' && mode === 'walk') {
+    openInvWindow('inv');
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'KeyF' && mode === 'walk') {
     flight.takeoff(walker.position, walker.yaw, walker.pitch);
     setMode('flight');
@@ -488,16 +478,7 @@ const raycaster = new THREE.Raycaster();
 const CENTER = new THREE.Vector2(0, 0);
 
 /** Werkbank innerhalb von 3 Blöcken um den Spieler? */
-function nearWorkbench(): boolean {
-  const c = cellAt(world.grid, walker.position);
-  for (let dk = -3; dk <= 3; dk++)
-    for (let di = -3; di <= 3; di++)
-      for (let dj = -3; dj <= 3; dj++)
-        if (world.getBlock(c.face, c.i + di, c.j + dj, c.k + dk) === WORKBENCH) return true;
-  return false;
-}
-
-/** Item-Tasten: 1–9 wählen den Slot, im Rezeptfenster herstellen; C Rezepte; G Scan. */
+/** Item-Tasten: 1–9 wählen den Hotbar-Slot; G Scan. */
 /** Story-Interaktion (E): Log lesen oder Blaupause aufnehmen, wenn man nah genug steht. */
 const STORY_REACH_M = 4;
 function interactStory(): boolean {
@@ -546,24 +527,18 @@ function showStoryMessage(text: string): void {
   }, 9000);
 }
 
+/** Inventar oder Werkbank öffnen: Mauszeiger frei, Bewegungstasten aus. */
+function openInvWindow(kind: 'inv' | 'table'): void {
+  clearInputs();
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (kind === 'table') invPanel.openTable();
+  else invPanel.openInventory();
+}
+
 function handleItemKey(code: string): boolean {
   const digit = /^Digit([1-9])$/.exec(code);
   if (digit) {
-    const n = Number(digit[1]) - 1;
-    if (craftOpen) {
-      const recipe = RECIPES[n];
-      if (recipe && (!recipe.needsWorkbench || nearWorkbench()) && inv.craft(recipe)) {
-        scheduleSave();
-        sounds.play('craft');
-        onboarding.mark('craft');
-      }
-    } else {
-      inv.select(n);
-    }
-    return true;
-  }
-  if (code === 'KeyC') {
-    craftOpen = !craftOpen;
+    inv.select(Number(digit[1]) - 1);
     return true;
   }
   if (code === 'KeyG') {
@@ -634,6 +609,18 @@ function editTarget(place: boolean): void {
   const hit = hits[0];
   if (!hit || !hit.face) return;
   if (hit.distance > REACH_M) return;
+  if (place) {
+    // Rechtsklick auf eine Werkbank öffnet das 3×3-Fenster statt zu setzen.
+    const inside = hit.point.clone().addScaledVector(hit.face.normal, -0.5);
+    inside.x += frame.origin.x;
+    inside.y += frame.origin.y;
+    inside.z += frame.origin.z;
+    const ic = cellAt(world.grid, inside);
+    if (world.getBlock(ic.face, ic.i, ic.j, ic.k) === WORKBENCH) {
+      openInvWindow('table');
+      return;
+    }
+  }
   const offset = place ? 0.5 : -0.5;
   const p = hit.point.clone().addScaledVector(hit.face.normal, offset);
   // Trefferpunkt ist Render-Raum (origin-rebased) → zurück nach planet-lokal.
@@ -788,7 +775,7 @@ renderer.setAnimationLoop(() => {
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
   fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
 
-  invUi.render(inv, craftOpen && mode === 'walk', mode === 'walk' && nearWorkbench());
+  invUi.render(inv);
   invUi.tick(performance.now());
   updateScanPointer();
 
