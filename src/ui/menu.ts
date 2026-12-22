@@ -139,7 +139,7 @@ export class Menu {
         <div class="menu-head">
           <div>
             <h1>VOXELVERSE</h1>
-            <p class="menu-sub">Phase 0 · Spike S4 – Floating Origin</p>
+            <p class="menu-sub">Phase 1 · Voxel-Planet</p>
           </div>
           <button id="menu-resume" type="button">Schließen (Esc)</button>
         </div>

@@ -13,13 +13,12 @@ import {
 } from './faceGrid';
 import type { ChunkBackend } from './chunkBackend';
 import type { ChunkResponse } from './chunkProtocol';
-import { chunkKey, type ChunkCoord, type VoxelWorld } from './world';
+import { BUILD_HEADROOM, chunkKey, type ChunkCoord, type VoxelWorld } from './world';
 
 export const VIEW_RADIUS_M = 200;
 const STREAM_MARGIN = CHUNK; // Überhang, damit die Fog-Grenze nie vor der Chunk-Grenze liegt
 const MAX_IN_FLIGHT = 6;
 const UPLOADS_PER_FRAME = 3;
-const BUILD_HEADROOM = 12; // wie topK: gebaute Blöcke bis s+12
 const SURFACE_MARGIN = 4; // Terrainvariation innerhalb einer Chunk-Säule
 const GEN_WINDOW = 60;
 
@@ -272,7 +271,7 @@ export class ChunkManager {
     this.inFlight.set(id, key);
     this.inFlightKeys.add(key);
     if (priority) this.sortDirty = true;
-    this.backend.build(id, coord, [...this.world.edits.entries()]);
+    this.backend.build(id, coord, this.world.revision, () => [...this.world.edits.entries()]);
   }
 
   private applyInbox(): void {

@@ -18,7 +18,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
   it('liefert Mesh + id/coord/genMs für einen Oberflächen-Chunk', () => {
     const core = new ChunkWorkerCore();
     const { coord } = surfaceChunk();
-    const res = core.handle({ type: 'build', id: 7, seed: SEED, radius: RADIUS, coord, edits: [] });
+    const res = core.handle({ type: 'build', id: 7, seed: SEED, radius: RADIUS, coord, rev: 0, edits: [] });
     expect(res.id).toBe(7);
     expect(res.coord).toEqual(coord);
     expect(res.mesh).not.toBeNull();
@@ -32,7 +32,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
     const s = world.surfaceK(2, 1000, 1000);
     // Isolierter Block über der Oberfläche: deterministisch 6 Quads, sonst Luft.
     const airCoord = world.chunkOf(2, 1000, 1000, s + 40);
-    const empty = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord: airCoord, edits: [] });
+    const empty = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord: airCoord, rev: 0, edits: [] });
     expect(empty.mesh).toBeNull();
     const built = core.handle({
       type: 'build',
@@ -40,7 +40,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       seed: SEED,
       radius: RADIUS,
       coord: airCoord,
-      edits: [[`2:1000:1000:${s + 40}`, STONE]],
+      rev: 0, edits: [[`2:1000:1000:${s + 40}`, STONE]],
     });
     expect(built.mesh!.vertexCount).toBe(36);
     const mined = core.handle({
@@ -49,7 +49,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       seed: SEED,
       radius: RADIUS,
       coord: airCoord,
-      edits: [[`2:1000:1000:${s + 40}`, AIR]],
+      rev: 0, edits: [[`2:1000:1000:${s + 40}`, AIR]],
     });
     expect(mined.mesh).toBeNull();
   });
@@ -66,7 +66,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
     expect(nb.face).not.toBe(2);
     // Höhe wählen, auf der beide Säulen solid sind (Nachbarhöhe kann ±1 abweichen).
     const k = Math.min(s, world.surfaceK(nb.face, nb.i, nb.j));
-    const base = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord: edgeCoord, edits: [] });
+    const base = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord: edgeCoord, rev: 0, edits: [] });
     // Nachbarblock entfernen → die +i-Seite des Randblocks wird sichtbar (mehr Quads).
     const opened = core.handle({
       type: 'build',
@@ -74,7 +74,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       seed: SEED,
       radius: RADIUS,
       coord: edgeCoord,
-      edits: [[`${nb.face}:${nb.i}:${nb.j}:${k}`, AIR]],
+      rev: 0, edits: [[`${nb.face}:${nb.i}:${nb.j}:${k}`, AIR]],
     });
     expect(opened.mesh!.vertexCount).toBeGreaterThan(base.mesh!.vertexCount);
     expect(coord.face).toBe(2);
@@ -88,7 +88,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       [`2:1000:1000:${s}`, AIR],
       [`2:1002:1000:${s + 1}`, STONE],
     ];
-    const res = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord, edits });
+    const res = core.handle({ type: 'build', id: 1, seed: SEED, radius: RADIUS, coord, rev: 0, edits });
     for (const [k, v] of edits) world.edits.set(k, v);
     const ref = buildChunkMeshData(world, world.grid, coord.face, coord.cx, coord.cy, coord.cz);
     expect(res.mesh!.vertexCount).toBe(ref!.vertexCount);
@@ -105,7 +105,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
     const coord = world.chunkOf(2, bi, bj, bk);
     const res = core.handle({
       type: 'build', id: 1, seed: SEED, radius: RADIUS, coord,
-      edits: [[`2:${bi}:${bj}:${bk}`, STONE]],
+      rev: 0, edits: [[`2:${bi}:${bj}:${bk}`, STONE]],
     });
     // Isolierter Block: alle Vertices sind seine 8 gewarpften Ecken.
     const corners = [];
@@ -136,7 +136,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       seed: SEED,
       radius: RADIUS,
       coord: { face: 2, cx: beyond, cy, cz },
-      edits: [],
+      rev: 0, edits: [],
     });
     expect(res.mesh).toBeNull();
     // Partieller Rand-Chunk: alle Vertices bleiben im Warp-Bereich von Face 2 (+Y).
@@ -146,7 +146,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
       seed: SEED,
       radius: RADIUS,
       coord: { face: 2, cx: beyond - 1, cy, cz },
-      edits: [],
+      rev: 0, edits: [],
     });
     expect(partial.mesh).not.toBeNull();
     for (let n = 0; n < partial.mesh!.vertexCount; n++) {
@@ -165,7 +165,7 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
     const s = world.surfaceK(2, 200, 200);
     expect(s).toBe(0);
     const coord = world.chunkOf(2, 200, 200, s);
-    const res = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, edits: [] });
+    const res = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, rev: 0, edits: [] });
     const ref = buildChunkMeshData(world, world.grid, coord.face, coord.cx, coord.cy, coord.cz);
     expect(res.mesh).not.toBeNull();
     expect(res.mesh!.vertexCount).toBe(ref!.vertexCount);
@@ -176,12 +176,12 @@ describe('ChunkWorkerCore (Worker-Logik headless)', () => {
     const core = new ChunkWorkerCore();
     const flatWorld = new VoxelWorld(200, createTerrain(SEED, true));
     const coord = flatWorld.chunkOf(2, 200, 200, 0);
-    const flat = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, edits: [] });
+    const flat = core.handle({ type: 'build', id: 1, seed: SEED, radius: 200, flat: true, coord, rev: 0, edits: [] });
     // Noise-Welt an derselben Säule: Oberfläche liegt i. Allg. nicht bei k=0.
     const noiseWorld = new VoxelWorld(200, createTerrain(SEED, false));
     const noiseCoord = noiseWorld.chunkOf(2, 200, 200, noiseWorld.surfaceK(2, 200, 200));
-    const noise = core.handle({ type: 'build', id: 2, seed: SEED, radius: 200, flat: false, coord: noiseCoord, edits: [] });
-    const freshNoise = new ChunkWorkerCore().handle({ type: 'build', id: 3, seed: SEED, radius: 200, flat: false, coord: noiseCoord, edits: [] });
+    const noise = core.handle({ type: 'build', id: 2, seed: SEED, radius: 200, flat: false, coord: noiseCoord, rev: 0, edits: [] });
+    const freshNoise = new ChunkWorkerCore().handle({ type: 'build', id: 3, seed: SEED, radius: 200, flat: false, coord: noiseCoord, rev: 0, edits: [] });
     expect(noise.mesh!.vertexCount).toBe(freshNoise.mesh!.vertexCount);
     expect([...noise.mesh!.positions]).toEqual([...freshNoise.mesh!.positions]);
     expect(flat.mesh!.vertexCount).not.toBe(noise.mesh!.vertexCount);

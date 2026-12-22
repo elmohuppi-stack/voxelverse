@@ -7,7 +7,7 @@ import { buildPlanet } from './world/planetMesh';
 import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
-import { VoxelWorld, STONE, AIR, BEDROCK } from './voxel/world';
+import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, saveKeyFor } from './voxel/world';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
@@ -19,9 +19,12 @@ import { Menu, type SpawnId } from './ui/menu';
 
 const params = new URLSearchParams(location.search);
 const preset = parsePreset(params);
-const SAVE_KEY = preset.saveKey;
 const seed = Number(params.get('seed') ?? 1337) >>> 0;
 const radius = Math.min(5000, Math.max(200, Number(params.get('radius') ?? preset.radius)));
+// Speicherung pro Welt (Seed + Radius). Alter Preset-Key bleibt als Fallback lesbar.
+const SAVE_KEY = saveKeyFor(seed, radius);
+// Reichweite für Abbauen/Bauen (m, Abstand Kamera → Treffer).
+const REACH_M = 6;
 const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
 // Stitching: Breite des Heightfield-Blend-Rings am Rand der Voxel-Abdeckung,
 // in Bogenmetern (maskRadii rechnet sie in Sehnenlänge für das Uniform um).
@@ -36,8 +39,41 @@ const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edg
 
 const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
-const saved = localStorage.getItem(SAVE_KEY);
-if (saved) world.loadEdits(saved);
+{
+  // Legacy-Fallback: alter Preset-Key; loadEdits prüft Seed/Radius/Version selbst.
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(preset.saveKey);
+  } catch {
+    raw = null;
+  }
+  if (raw) world.loadEdits(raw);
+}
+
+// Speichern: Fehler (z. B. voll, privates Fenster) werden sichtbar statt verschluckt;
+// beim Verlassen der Seite wird sofort geschrieben, damit der 400-ms-Debounce keine
+// letzten Edits verliert.
+let saveStatus: 'ok' | 'error' = 'ok';
+let saveTimer = 0;
+function writeSave(): void {
+  try {
+    localStorage.setItem(SAVE_KEY, world.serialize());
+    saveStatus = 'ok';
+  } catch (err) {
+    saveStatus = 'error';
+    console.error('Speichern fehlgeschlagen', err);
+  }
+}
+addEventListener('pagehide', () => {
+  clearTimeout(saveTimer);
+  writeSave();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    clearTimeout(saveTimer);
+    writeSave();
+  }
+});
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -98,7 +134,11 @@ const backend = params.has('sync')
   ? new SyncBackend(seed, radius, preset.flat)
   : createBackend(seed, radius, preset.flat);
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
-const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir);
+// Voxel-Kollision: Wände, Stufen (≤ 1 Block), Decken und Stütze unter Tunneln.
+const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, {
+  supportRadius: (p) => world.supportRadius(p),
+  solidAt: (p) => world.solidAt(p),
+});
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
 const hud = new Hud(document.getElementById('hud')!);
 const menu = new Menu(document.getElementById('menu')!);
@@ -273,11 +313,10 @@ document.addEventListener('mousemove', (e) => {
 
 const raycaster = new THREE.Raycaster();
 const CENTER = new THREE.Vector2(0, 0);
-let saveTimer = 0;
 
 function scheduleSave(): void {
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => localStorage.setItem(SAVE_KEY, world.serialize()), 400);
+  saveTimer = window.setTimeout(writeSave, 400);
 }
 
 function editTarget(place: boolean): void {
@@ -285,6 +324,7 @@ function editTarget(place: boolean): void {
   const hits = raycaster.intersectObjects([...manager.meshes.values()], false);
   const hit = hits[0];
   if (!hit || !hit.face) return;
+  if (hit.distance > REACH_M) return;
   const offset = place ? 0.5 : -0.5;
   const p = hit.point.clone().addScaledVector(hit.face.normal, offset);
   // Trefferpunkt ist Render-Raum (origin-rebased) → zurück nach planet-lokal.
@@ -293,6 +333,8 @@ function editTarget(place: boolean): void {
   p.z += frame.origin.z;
   const cell = cellAt(world.grid, p);
   if (place) {
+    // Bauhöhe begrenzt: nur Höhen, die das Streaming und die Stütze abdeckt.
+    if (cell.k > world.surfaceK(cell.face, cell.i, cell.j) + BUILD_HEADROOM) return;
     // Nicht in den Spieler hinein bauen.
     const pc = cellAt(world.grid, walker.position);
     if (pc.face === cell.face && pc.i === cell.i && pc.j === cell.j) {
@@ -320,9 +362,14 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const clock = new THREE.Clock();
+// Eigene Zeitmessung statt THREE.Clock (seit r183 veraltet). rawDt geht unverändert
+// an das HUD, damit FPS und Frame-Max echte Werte zeigen; dt ist für die Simulation gekappt.
+let lastFrameT = performance.now();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now();
+  const rawDt = (now - lastFrameT) / 1000;
+  lastFrameT = now;
+  const dt = Math.min(rawDt, 0.05);
   const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
   const sub = dt / steps;
   // ESC-Menü pausiert die Simulation; Streaming/Rendering laufen weiter.
@@ -382,7 +429,7 @@ renderer.setAnimationLoop(() => {
 
   const ms = manager.stats();
   hud.update(
-    dt,
+    rawDt,
     {
       position: active.position,
       altitude: alt,
@@ -415,6 +462,7 @@ renderer.setAnimationLoop(() => {
       near: camera.near,
       zoneOn,
       preset: preset.label,
+      saveError: saveStatus === 'error',
     },
   );
   renderer.render(scene, camera);

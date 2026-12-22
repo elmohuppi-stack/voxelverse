@@ -2,8 +2,14 @@ import { ChunkWorkerCore } from './chunkWorkerCore';
 import type { ChunkRequest, ChunkResponse } from './chunkProtocol';
 import type { ChunkCoord } from './world';
 
+export type EditSnapshot = () => [string, number][];
+
 export interface ChunkBackend {
-  build(id: number, coord: ChunkCoord, edits: [string, number][]): void;
+  /**
+   * Stellt einen Chunk-Build in die Warteschlange. `getEdits` wird nur aufgerufen,
+   * wenn der Worker die Revision `rev` noch nicht hält (sonst spart man die Kopie).
+   */
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void;
   onBuilt(cb: (res: ChunkResponse) => void): void;
   dispose(): void;
 }
@@ -13,29 +19,104 @@ export function defaultPoolSize(): number {
   return Math.min(3, Math.max(1, cores - 1));
 }
 
-/** Worker-Pool; Ergebnisse kommen asynchron mit Transferable-Buffer zurück (E11). */
+/** Wie oft ein abgestürzter Worker neu gestartet wird, bevor auf den Hauptthread umgeschaltet wird. */
+const MAX_RESTARTS = 5;
+
+interface Pending {
+  coord: ChunkCoord;
+  rev: number;
+  getEdits: EditSnapshot;
+  worker: number;
+}
+
+/**
+ * Worker-Pool; Ergebnisse kommen asynchron mit Transferable-Buffer zurück (E11).
+ * Stürzt ein Worker ab, wird er ersetzt und seine offenen Requests werden erneut
+ * gesendet. Nach MAX_RESTARTS Abstürzen rechnet alles im Hauptthread weiter (Fallback),
+ * statt in einer Neustart-Schleife zu hängen.
+ */
 export class WorkerBackend implements ChunkBackend {
-  private readonly workers: Worker[] = [];
+  private workers: Worker[] = [];
+  /** Letzte Revision, die jeder Worker bereits hält (-1 = leer). */
+  private workerRev: number[] = [];
+  private pending = new Map<number, Pending>();
   private next = 0;
+  private restarts = 0;
+  private fallback: SyncBackend | null = null;
   private cb: ((res: ChunkResponse) => void) | null = null;
 
   constructor(
     private readonly seed: number,
     private readonly radius: number,
     private readonly flat: boolean = false,
-    count: number = defaultPoolSize(),
+    private readonly count: number = defaultPoolSize(),
   ) {
-    for (let n = 0; n < count; n++) {
-      const w = new Worker(new URL('./chunkWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<ChunkResponse>) => this.cb?.(e.data);
-      this.workers.push(w);
-    }
+    for (let n = 0; n < count; n++) this.spawn(n);
   }
 
-  build(id: number, coord: ChunkCoord, edits: [string, number][]): void {
-    const req: ChunkRequest = { type: 'build', id, seed: this.seed, radius: this.radius, flat: this.flat, coord, edits };
-    this.workers[this.next % this.workers.length].postMessage(req);
+  private spawn(idx: number): void {
+    const w = new Worker(new URL('./chunkWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<ChunkResponse>) => this.emit(e.data);
+    w.onerror = (e) => {
+      console.error('Chunk-Worker abgestürzt, wird neu gestartet', e.message);
+      this.restart(idx);
+    };
+    this.workers[idx] = w;
+    this.workerRev[idx] = -1;
+  }
+
+  private restart(idx: number): void {
+    this.workers[idx]?.terminate();
+    this.restarts++;
+    if (this.restarts > MAX_RESTARTS) {
+      this.useFallback();
+      return;
+    }
+    this.spawn(idx);
+    for (const [id, p] of this.pending) if (p.worker === idx) this.send(idx, id, p);
+  }
+
+  private useFallback(): void {
+    console.error('Chunk-Worker instabil: Umschalten auf Hauptthread-Generierung');
+    for (const w of this.workers) w.terminate();
+    this.workers = [];
+    this.fallback = new SyncBackend(this.seed, this.radius, this.flat);
+    this.fallback.onBuilt((res) => this.emit(res));
+    for (const [id, p] of this.pending) this.fallback.build(id, p.coord, p.rev, p.getEdits);
+  }
+
+  private emit(res: ChunkResponse): void {
+    this.pending.delete(res.id);
+    this.cb?.(res);
+  }
+
+  private send(idx: number, id: number, p: Pending): void {
+    const sendEdits = this.workerRev[idx] !== p.rev;
+    const req: ChunkRequest = {
+      type: 'build',
+      id,
+      seed: this.seed,
+      radius: this.radius,
+      flat: this.flat,
+      coord: p.coord,
+      rev: p.rev,
+    };
+    if (sendEdits) req.edits = p.getEdits();
+    this.workerRev[idx] = p.rev;
+    p.worker = idx;
+    this.workers[idx].postMessage(req);
+  }
+
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void {
+    const p: Pending = { coord, rev, getEdits, worker: 0 };
+    this.pending.set(id, p);
+    if (this.fallback) {
+      this.fallback.build(id, coord, rev, getEdits);
+      return;
+    }
+    const idx = this.next % this.count;
     this.next++;
+    this.send(idx, id, p);
   }
 
   onBuilt(cb: (res: ChunkResponse) => void): void {
@@ -44,14 +125,16 @@ export class WorkerBackend implements ChunkBackend {
 
   dispose(): void {
     for (const w of this.workers) w.terminate();
-    this.workers.length = 0;
+    this.workers = [];
+    this.pending.clear();
   }
 }
 
-/** Fallback ohne Worker (Headless/Tests): gleiche Logik, synchron im Aufrufer. */
+/** Fallback ohne Worker (Headless/Tests/Notfall): gleiche Logik, synchron im Aufrufer. */
 export class SyncBackend implements ChunkBackend {
   private readonly core = new ChunkWorkerCore();
   private cb: ((res: ChunkResponse) => void) | null = null;
+  private lastRev = -1;
 
   constructor(
     private readonly seed: number,
@@ -59,8 +142,19 @@ export class SyncBackend implements ChunkBackend {
     private readonly flat: boolean = false,
   ) {}
 
-  build(id: number, coord: ChunkCoord, edits: [string, number][]): void {
-    const res = this.core.handle({ type: 'build', id, seed: this.seed, radius: this.radius, flat: this.flat, coord, edits });
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void {
+    const edits = rev === this.lastRev ? undefined : getEdits();
+    this.lastRev = rev;
+    const res = this.core.handle({
+      type: 'build',
+      id,
+      seed: this.seed,
+      radius: this.radius,
+      flat: this.flat,
+      coord,
+      rev,
+      edits,
+    });
     this.cb?.(res);
   }
 

@@ -11,6 +11,17 @@ export interface WalkerInput {
   sprint: boolean;
 }
 
+/**
+ * Voxel-Kollision für den Läufer. `supportRadius` liefert die Oberseite des
+ * höchsten soliden Blocks unter einem Punkt, `solidAt` ob ein Punkt in einem
+ * soliden Block liegt. Ohne Collider läuft der Walker nur über die Terrainhöhe
+ * (S1-Verhalten, headless getestet).
+ */
+export interface Collider {
+  supportRadius(p: Vec3): number;
+  solidAt(p: Vec3): boolean;
+}
+
 const GRAVITY = 15;
 const WALK_SPEED = 6;
 const SPRINT_SPEED = 10;
@@ -19,10 +30,18 @@ const JUMP_SPEED = 7;
 export const EYE_HEIGHT = 1.7;
 const MAX_PITCH = Math.PI / 2 - 0.02;
 
+// Körper-Modell für die Voxel-Kollision (Meter über den Füßen).
+const KNEE = 0.3; // Stufen-Höhe: ein Block hier darf erklommen werden
+const BODY = 1.2; // Körper-Höhe: ein Block hier blockiert seitlich
+const HEAD = 1.8; // Kopf: blockiert Sprünge unter Decken
+const STEP_MAX = 1.05; // maximal erklimmbare Stufe (ein Block)
+const HALF_WIDTH = 0.3; // Seitenabstand der Körper-Samples
+
 /**
- * S1: Läufer mit radialer Gravitation auf der Heightfield-Kugel.
+ * S1: Läufer mit radialer Gravitation auf der Kugel.
  * Position planet-lokal (E10/E13); "oben" ist immer die Oberflächennormale.
- * Keine Physik-Engine (E8): Tangentialbewegung + Radial-Kollision gegen heightAt.
+ * Keine Physik-Engine (E8): Tangentialbewegung, Voxel-Kollision (Wände, Stufen,
+ * Decken) und radiale Stützsuche über den Collider.
  */
 export class Walker {
   readonly position = new THREE.Vector3();
@@ -38,11 +57,17 @@ export class Walker {
   private readonly right = new THREE.Vector3();
   private readonly wish = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
+  // Scratch-Vektoren: getrennt halten, sonst überschreiben sich Zielpunkt und Hilfsrechnung.
+  private readonly probe = new THREE.Vector3();
+  private readonly sample = new THREE.Vector3();
+  private readonly stepPoint = new THREE.Vector3();
+  private readonly dirScratch = new THREE.Vector3();
 
   constructor(
     private readonly groundRadiusAt: (dir: Vec3) => number,
     readonly planetRadius: number,
     spawnDir: THREE.Vector3,
+    private readonly collider?: Collider,
   ) {
     const dir = spawnDir.clone().normalize();
     this.position.copy(dir).multiplyScalar(this.groundRadiusAt(dir) + 0.5);
@@ -81,9 +106,14 @@ export class Walker {
     }
 
     this.velocity.addScaledVector(this.up, -GRAVITY * dt);
-    this.position.addScaledVector(this.velocity, dt);
 
-    // Radiale Kollision gegen die Terrain-Funktion.
+    if (this.collider) this.stepWithCollision(dt);
+    else this.stepOnTerrain(dt);
+  }
+
+  /** S1-Pfad ohne Voxel: Terrainhöhe als Boden, für headless Tests. */
+  private stepOnTerrain(dt: number): void {
+    this.position.addScaledVector(this.velocity, dt);
     const r = this.position.length();
     this.up.copy(this.position).normalize();
     const groundR = this.groundRadiusAt(this.up);
@@ -97,6 +127,112 @@ export class Walker {
     } else {
       this.onGround = false;
     }
+  }
+
+  /**
+   * Voxel-Schritt: Decke (Kopf), dann seitlich getrennt nach Tangentialachsen
+   * (Wände gleiten ab statt zu blockieren), dann radial mit Stützsuche.
+   */
+  private stepWithCollision(dt: number): void {
+    const col = this.collider!;
+    let vUp = this.velocity.dot(this.up);
+    if (vUp > 0 && col.solidAt(this.probe.copy(this.position).addScaledVector(this.up, HEAD))) {
+      this.velocity.addScaledVector(this.up, -vUp);
+      vUp = 0;
+    }
+
+    const vx = this.velocity.dot(this.right);
+    const vy = this.velocity.dot(this.forward);
+    this.moveAxis(this.right, vx * dt, vx);
+    this.moveAxis(this.forward, vy * dt, vy);
+
+    vUp = this.velocity.dot(this.up);
+    this.position.addScaledVector(this.up, vUp * dt);
+
+    const r = this.position.length();
+    const dir = this.dirScratch.copy(this.position).normalize();
+    const support = col.supportRadius(this.position);
+    // Ground-Snap mit Toleranz (siehe stepOnTerrain): Treppen abwärts und Kanten.
+    if (r <= support || (r - support <= 0.1 && vUp <= 0)) {
+      this.position.copy(dir).multiplyScalar(support);
+      if (vUp < 0) this.velocity.addScaledVector(this.up, -vUp);
+      this.onGround = true;
+    } else {
+      this.onGround = false;
+    }
+    this.up.copy(dir);
+    this.dirScratch.set(0, 0, 0);
+  }
+
+  /** Bewegt entlang einer Tangentialachse; bei Blockade wird die Geschwindigkeit in dieser Achse gekappt. */
+  private moveAxis(axis: THREE.Vector3, dist: number, v: number): void {
+    if (Math.abs(dist) < 1e-9) return;
+    const target = this.probe.copy(this.position).addScaledVector(axis, dist);
+    const free = this.tryMove(target);
+    if (free) this.position.copy(free);
+    else this.velocity.addScaledVector(axis, -v);
+  }
+
+  /** Zielpunkt, wenn frei oder über eine Stufe erreichbar; sonst null. */
+  private tryMove(target: THREE.Vector3): THREE.Vector3 | null {
+    if (this.bodyBlocked(target, BODY)) return null;
+    const top = this.kneeTop(target);
+    if (top === null) return target.clone();
+    // Block auf Knöchelhöhe, Körper frei: Stufe erklimmen, falls ≤ STEP_MAX.
+    const rise = top - target.length();
+    if (rise > STEP_MAX || rise <= 0) return null;
+    const stepped = this.stepPoint.copy(this.dirOf(target)).multiplyScalar(top + 0.01);
+    return this.bodyBlocked(stepped, BODY) ? null : stepped.clone();
+  }
+
+  /** Körper-Samples: Mitte + vier Ecken, je Seitenabstand HALF_WIDTH. */
+  private static readonly OFFSETS: readonly [number, number][] = [
+    [0, 0],
+    [HALF_WIDTH, HALF_WIDTH],
+    [-HALF_WIDTH, HALF_WIDTH],
+    [HALF_WIDTH, -HALF_WIDTH],
+    [-HALF_WIDTH, -HALF_WIDTH],
+  ];
+
+  /** Prüft die Körper-Samples auf der Höhe h über p auf soliden Voxel. */
+  private bodyBlocked(p: THREE.Vector3, h: number): boolean {
+    const col = this.collider!;
+    const up = this.dirOf(p).clone();
+    for (const [r, f] of Walker.OFFSETS) {
+      const q = this.sample
+        .copy(p)
+        .addScaledVector(this.right, r)
+        .addScaledVector(this.forward, f)
+        .addScaledVector(up, h);
+      if (col.solidAt(q)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Oberkante des höchsten Blocks, der auf Knöchelhöhe einen Körper-Sample trifft.
+   * Nur die Mitte zu prüfen reicht nicht: am Stufenrand trifft oft nur eine Ecke.
+   */
+  private kneeTop(p: THREE.Vector3): number | null {
+    const col = this.collider!;
+    const up = this.dirOf(p).clone();
+    let best: number | null = null;
+    for (const [r, f] of Walker.OFFSETS) {
+      const q = this.sample
+        .copy(p)
+        .addScaledVector(this.right, r)
+        .addScaledVector(this.forward, f)
+        .addScaledVector(up, KNEE);
+      if (!col.solidAt(q)) continue;
+      const t = col.supportRadius(q);
+      if (best === null || t > best) best = t;
+    }
+    return best;
+  }
+
+  /** Richtung (normiert) von p, in eigenem Scratch-Vektor. */
+  private dirOf(p: THREE.Vector3): THREE.Vector3 {
+    return this.dirScratch.copy(p).normalize();
   }
 
   applyToCamera(camera: THREE.PerspectiveCamera): void {
@@ -115,6 +251,9 @@ export class Walker {
 
   get altitude(): number {
     const dir = this.position.clone().normalize();
-    return this.position.length() - this.groundRadiusAt(dir);
+    const support = this.collider
+      ? this.collider.supportRadius(this.position)
+      : this.groundRadiusAt(dir);
+    return this.position.length() - support;
   }
 }

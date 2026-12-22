@@ -1,7 +1,11 @@
 import type { ChunkCoord } from './world';
 import type { ChunkMeshData } from './meshData';
 
-/** Nachrichten Hauptthread → Worker (E11: Transferable ArrayBuffers). */
+/**
+ * Nachrichten Hauptthread → Worker (E11: Transferable ArrayBuffers).
+ * Edits werden nur gesendet, wenn sich die Revision seit dem letzten Request an
+ * diesen Worker geändert hat; sonst nutzt der Worker seinen Cache (`edits` fehlt).
+ */
 export interface ChunkRequest {
   type: 'build';
   id: number;
@@ -10,7 +14,9 @@ export interface ChunkRequest {
   /** Testplanet: glattes Terrain (konstante Höhe). Default false. */
   flat?: boolean;
   coord: ChunkCoord;
-  edits: [string, number][];
+  /** Edit-Revision, zu der `edits` gehört bzw. die der Worker bereits hält. */
+  rev: number;
+  edits?: [string, number][];
 }
 
 /** Nachrichten Worker → Hauptthread; Buffer werden als Transferables übergeben. */

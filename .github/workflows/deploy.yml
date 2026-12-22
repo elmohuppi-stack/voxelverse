@@ -12,7 +12,23 @@ on:
         required: false
 concurrency: deploy
 jobs:
+  # Tests vor dem Deploy: ein kaputter Push soll nicht live gehen.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build # Typecheck + Produktions-Build
+      - run: npm test
   deploy:
+    needs: test
     uses: elmohuppi-stack/deploy-workflow/.github/workflows/deploy.yml@de10a7db3f9b88f113dbde39874b5fa6c1e0a618
     with:
       sha: ${{ inputs.sha || github.sha }}

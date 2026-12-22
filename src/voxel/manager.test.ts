@@ -13,11 +13,11 @@ const SEED = 1337;
 const RADIUS = 1000;
 
 class FakeBackend implements ChunkBackend {
-  requests: { id: number; coord: ChunkCoord; edits: [string, number][] }[] = [];
+  requests: { id: number; coord: ChunkCoord; rev: number; edits: [string, number][] }[] = [];
   private cb: ((res: ChunkResponse) => void) | null = null;
 
-  build(id: number, coord: ChunkCoord, edits: [string, number][]): void {
-    this.requests.push({ id, coord, edits });
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: () => [string, number][]): void {
+    this.requests.push({ id, coord, rev, edits: getEdits() });
   }
 
   onBuilt(cb: (res: ChunkResponse) => void): void {

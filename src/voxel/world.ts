@@ -21,6 +21,15 @@ export const STONE = 2;
 export const BEDROCK = 3;
 
 export const WORLDGEN_VERSION = 1;
+/** Maximale Bauhöhe über der Terrain-Oberfläche (Blöcke); Streaming deckt genau diese Höhe ab. */
+export const BUILD_HEADROOM = 12;
+/** Wie weit die Stützsuche unter den Füßen maximal nach unten schaut (Blöcke). */
+const SUPPORT_SCAN = 64;
+
+/** Speicherschlüssel pro Welt (Seed + Radius): Edits verschiedener Welten bleiben getrennt. */
+export function saveKeyFor(seed: number, radius: number): string {
+  return `voxelverse-world-v${WORLDGEN_VERSION}:${seed}:${radius}`;
+}
 
 export interface ChunkCoord {
   face: FaceId;
@@ -103,14 +112,36 @@ export class VoxelWorld {
     return AIR;
   }
 
+  /** Zähler für jede Änderung an den Edits; Worker-Caches werden daran invalidiert. */
+  revision = 0;
+
   setBlock(face: FaceId, i: number, j: number, k: number, id: number): void {
     this.edits.set(this.key(face, i, j, k), id);
+    this.revision++;
+  }
+
+  solidAt(p: Vec3): boolean {
+    const c = cellAt(this.grid, p);
+    return this.getBlock(c.face, c.i, c.j, c.k) !== AIR;
+  }
+
+  /**
+   * Radius der Oberseite des höchsten soliden Blocks unter/auf Höhe von p (Kollisions-
+   * Stütze). Anders als groundRadiusAt (oberster Block der Säule) landet man so unter
+   * Dächern und in Tunneln auf dem richtigen Boden.
+   */
+  supportRadius(p: Vec3): number {
+    const c = cellAt(this.grid, p);
+    for (let k = c.k; k > c.k - SUPPORT_SCAN; k--) {
+      if (this.getBlock(c.face, c.i, c.j, k) !== AIR) return this.grid.radius + k + 1;
+    }
+    return this.grid.radius + c.k - SUPPORT_SCAN + 1;
   }
 
   /** Oberster solider Block einer Säule inkl. Edits; -Infinity wenn keine. */
   topK(face: FaceId, i: number, j: number): number {
     const s = this.surfaceK(face, i, j);
-    for (let k = s + 12; k >= s - DEPTH; k--) {
+    for (let k = s + BUILD_HEADROOM; k >= s - DEPTH; k--) {
       if (this.getBlock(face, i, j, k) !== AIR) return k;
     }
     return s - DEPTH - 1;
@@ -133,21 +164,31 @@ export class VoxelWorld {
   serialize(): string {
     return JSON.stringify({
       seed: this.terrain.seed,
+      radius: this.grid.radius,
       worldgenVersion: WORLDGEN_VERSION,
       edits: [...this.edits.entries()],
     });
   }
 
+  /**
+   * Lädt Edits, wenn Seed, Radius und worldgenVersion passen. Ältere Saves ohne
+   * Radius-Feld (vor dem Schlüssel pro Welt) gelten als passend, sofern Seed und
+   * Version stimmen. Nicht passende Saves werden nicht angefasst.
+   */
   loadEdits(json: string): boolean {
     try {
       const data = JSON.parse(json) as {
         seed: number;
+        radius?: number;
         worldgenVersion: number;
         edits: [string, number][];
       };
       if (data.seed !== this.terrain.seed || data.worldgenVersion !== WORLDGEN_VERSION) return false;
+      if (data.radius !== undefined && data.radius !== this.grid.radius) return false;
+      if (!Array.isArray(data.edits)) return false;
       this.edits.clear();
       for (const [k, v] of data.edits) this.edits.set(k, v);
+      this.revision++;
       return true;
     } catch {
       return false;

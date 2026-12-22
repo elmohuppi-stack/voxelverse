@@ -23,7 +23,7 @@ describe('S3 Performance: 32³-Chunk-Generierung + Meshing', () => {
       const j = cy * CHUNK + CHUNK / 2;
       const s = world.surfaceK(2, i, j);
       const coord = world.chunkOf(2, i, j, s);
-      return core.handle({ type: 'build', id: 0, seed: SEED, radius: RADIUS, coord, edits: [] }).genMs;
+      return core.handle({ type: 'build', id: 0, seed: SEED, radius: RADIUS, coord, rev: 0, edits: [] }).genMs;
     };
     // JIT-Warmup (der Worker läuft im Betrieb dauerhaft, nicht kalt).
     let cold = 0;

@@ -39,12 +39,15 @@ export interface HudFrameInfo {
   near: number;
   zoneOn: boolean;
   preset: string;
+  saveError: boolean;
 }
 
 export class Hud {
   private acc = 0;
   private frames = 0;
   private fps = 0;
+  /** Längster Frame im aktuellen Messfenster (ms); sonst würden Ausreißer verschluckt. */
+  private worstMs = 0;
   private visible = true;
 
   constructor(private readonly el: HTMLElement) {}
@@ -77,13 +80,16 @@ export class Hud {
     },
     frame: HudFrameInfo,
   ): void {
+    this.worstMs = Math.max(this.worstMs, dt * 1000);
     if (!this.visible) return;
     this.acc += dt;
     this.frames++;
     if (this.acc < 0.25) return;
     this.fps = Math.round(this.frames / this.acc);
+    const worst = this.worstMs;
     this.acc = 0;
     this.frames = 0;
+    this.worstMs = 0;
 
     const p = pose.position;
     const f = dirToFaceUV({ x: p.x, y: p.y, z: p.z });
@@ -94,7 +100,7 @@ export class Hud {
     const modeLabel =
       frame.mode === 'walk' ? 'Laufen' : frame.approach ? 'Flug · Autolandung' : 'Flug';
     this.el.textContent = [
-      `FPS ${this.fps}`,
+      `FPS ${this.fps}  ·  Frame max ${worst.toFixed(1)} ms${frame.saveError ? '  ·  SPEICHERN FEHLGESCHLAGEN (Speicher voll?)' : ''}`,
       `Modus ${modeLabel}  ·  F ${frame.mode === 'walk' ? 'startet Flug' : 'nur am Boden'}  ·  L Autolandung (Flug)`,
       `Pos planet-lokal  x ${p.x.toFixed(1)}  y ${p.y.toFixed(1)}  z ${p.z.toFixed(1)}`,
       `Face ${FACE_NAMES[f.face]}  u ${f.u.toFixed(3)}  v ${f.v.toFixed(3)}`,

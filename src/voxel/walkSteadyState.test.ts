@@ -27,8 +27,8 @@ class AccountingBackend implements ChunkBackend {
     });
   }
 
-  build(id: number, coord: Parameters<ChunkBackend['build']>[1], edits: [string, number][]): void {
-    this.inner.build(id, coord, edits);
+  build(id: number, coord: Parameters<ChunkBackend['build']>[1], rev: number, getEdits: Parameters<ChunkBackend['build']>[3]): void {
+    this.inner.build(id, coord, rev, getEdits);
   }
   onBuilt(cb: (res: ChunkResponse) => void): void {
     this.cb = cb;
