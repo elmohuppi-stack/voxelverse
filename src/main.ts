@@ -436,7 +436,11 @@ addEventListener('keydown', (e) => {
   }
   if (menu.isOpen) return;
   if (invPanel.isOpen()) {
-    if (e.code === 'KeyI' || e.code === 'KeyE') invPanel.close();
+    if (e.code === 'KeyI' || e.code === 'KeyE') {
+      invPanel.close();
+      // Wie in Minecraft direkt weiterspielen; lehnt der Browser ab, reicht ein Klick.
+      void Promise.resolve(renderer.domElement.requestPointerLock()).catch(() => {});
+    }
     e.preventDefault();
     return;
   }
@@ -506,7 +510,8 @@ document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === renderer.domElement;
   hint.classList.toggle('hidden', locked);
   if (locked) menu.hide();
-  else if (!menu.isOpen) openMenu();
+  // Inventar/Werkbank geben den Zeiger selbst frei – dann kein Menü dahinter öffnen.
+  else if (!menu.isOpen && !invPanel.isOpen()) openMenu();
 });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== renderer.domElement) return;
@@ -517,7 +522,6 @@ document.addEventListener('mousemove', (e) => {
 const raycaster = new THREE.Raycaster();
 const CENTER = new THREE.Vector2(0, 0);
 
-/** Werkbank innerhalb von 3 Blöcken um den Spieler? */
 /** Item-Tasten: 1–9 wählen den Hotbar-Slot; G Scan. */
 /** Story-Interaktion (E): Log lesen oder Blaupause aufnehmen, wenn man nah genug steht. */
 const STORY_REACH_M = 4;
