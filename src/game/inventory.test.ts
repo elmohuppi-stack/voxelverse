@@ -82,3 +82,13 @@ describe('Werkbank-Rezept', () => {
     expect(inv.count(STONE)).toBe(0);
   });
 });
+
+describe('Inventar-Übersicht', () => {
+  it('entries() listet Bestände mit Menge > 0 sortiert auf', () => {
+    const inv = new Inventory();
+    inv.add(ORE, 2);
+    inv.add(STONE, 5);
+    inv.take(ORE, 2);
+    expect(inv.entries()).toEqual([[STONE, 5]]);
+  });
+});

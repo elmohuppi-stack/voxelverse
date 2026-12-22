@@ -101,6 +101,11 @@ export class Inventory {
     return true;
   }
 
+  /** Alle Bestände mit Menge > 0, nach Id sortiert (für das Inventar-Overlay). */
+  entries(): [number, number][] {
+    return [...this.counts.entries()].filter(([, n]) => n > 0).sort((a, b) => a[0] - b[0]);
+  }
+
   toJSON(): [number, number][] {
     return [...this.counts.entries()];
   }

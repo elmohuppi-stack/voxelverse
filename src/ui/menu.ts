@@ -47,6 +47,7 @@ const CONTROLS: [string, string, string][] = [
   ['Laufen', 'A / D', 'Umdrehen (Umgebung dreht sich)'],
   ['Laufen', 'Space', 'Springen'],
   ['Laufen', 'Shift', 'Sprinten'],
+  ['Laufen', 'I', 'Inventar: Bestand, Herstellen, Hotbar-Slot belegen'],
   ['Laufen', 'E', 'Log lesen / Fundstück aufnehmen (Story)'],
   ['Laufen', 'U', 'Zurück an die Oberfläche (Anti-Softlock)'],
   ['Laufen', 'Linke Maustaste', 'Abbauen'],

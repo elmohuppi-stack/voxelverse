@@ -9,10 +9,11 @@ import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
 import { applyZoneOverlay, createZoneUniforms } from './world/zoneOverlay';
 import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKeyFor } from './voxel/world';
-import { Inventory, RECIPES } from './game/inventory';
+import { Inventory, PLACEABLE, RECIPES } from './game/inventory';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
+import { createInventoryPanel } from './ui/inventoryPanel';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { Sounds } from './audio/sfx';
 import { ITEM_BLUEPRINT, STORY_LOGS, StoryProgress, storyLayout } from './game/story';
@@ -56,6 +57,26 @@ const story = new StoryProgress();
 const onboarding = new Onboarding(gameMode === 'story');
 const invUi = createInventoryUi(document.getElementById('inv')!);
 let craftOpen = false;
+// Inventar-Overlay (Taste I): Herstellen per Klick, Blöcke in den Hotbar-Slot legen.
+const invPanel = createInventoryPanel(document.body, {
+  onCraft(idx) {
+    const r = RECIPES[idx];
+    if (r && (!r.needsWorkbench || nearWorkbench()) && inv.craft(r)) {
+      scheduleSave();
+      sounds.play('craft');
+      onboarding.mark('craft');
+    }
+    invPanel.refresh(inv, nearWorkbench());
+  },
+  onAssign(id) {
+    if ((PLACEABLE as readonly number[]).includes(id)) inv.hotbar[inv.selected] = id;
+    scheduleSave();
+    invPanel.refresh(inv, nearWorkbench());
+  },
+  onClose() {
+    invPanel.close();
+  },
+});
 // Start-Vorrat; ein gespeichertes Inventar ersetzt ihn beim Laden.
 inv.add(STONE, 32);
 {
@@ -261,7 +282,7 @@ const hint = document.getElementById('hint')!;
 let menuOpenedAt = 0;
 
 const HINT_WALK =
-  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
+  'Klicken für Maussteuerung · W/S laufen · A/D drehen · Space springen · Shift sprinten · LMB abbauen · RMB setzen · 1–9 Slot · I Inventar · C Rezepte · G Scan · E lesen/aufnehmen · U zurück an die Oberfläche · F Flug starten';
 const HINT_FLIGHT =
   'Klicken für Maussteuerung · WASD fliegen · Space hoch · Shift runter · L Autolandung zum Landepad';
 
@@ -386,6 +407,19 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (menu.isOpen) return;
+  if (e.code === 'KeyI' && mode === 'walk') {
+    if (invPanel.isOpen()) {
+      invPanel.close();
+    } else {
+      clearInputs();
+      if (document.pointerLockElement) document.exitPointerLock();
+      invPanel.open(inv, nearWorkbench());
+    }
+    e.preventDefault();
+    return;
+  }
+  // Solange das Inventar offen ist, reagieren Spielbefehle nicht.
+  if (invPanel.isOpen()) return;
   if (e.code === 'KeyF' && mode === 'walk') {
     flight.takeoff(walker.position, walker.yaw, walker.pitch);
     setMode('flight');
