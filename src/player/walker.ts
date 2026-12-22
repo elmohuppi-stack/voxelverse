@@ -38,6 +38,9 @@ const BODY = 1.2; // Körper-Höhe: ein Block hier blockiert seitlich
 const HEAD = 1.8; // Kopf: blockiert Sprünge unter Decken
 const STEP_MAX = 1.05; // maximal erklimmbare Stufe (ein Block)
 const HALF_WIDTH = 0.3; // Seitenabstand der Körper-Samples
+// Die Füße springen beim Stufensteigen sofort auf den Block, das Auge zieht weich nach.
+const EYE_CATCHUP = 10; // 1/s
+const MAX_EYE_LAG = 1.2;
 
 /**
  * S1: Läufer mit radialer Gravitation auf der Kugel.
@@ -51,6 +54,8 @@ export class Walker {
   yaw = 0;
   pitch = 0;
   onGround = false;
+  /** Rückstand des Auges unter der Sollhöhe nach einem Stufenschritt (m). */
+  private eyeLag = 0;
 
   private readonly up = new THREE.Vector3();
   private readonly east = new THREE.Vector3();
@@ -85,6 +90,7 @@ export class Walker {
     this.position.copy(dir).multiplyScalar(this.groundRadiusAt(dir) + 0.5);
     this.velocity.set(0, 0, 0);
     this.onGround = false;
+    this.eyeLag = 0;
   }
 
   look(dx: number, dy: number, sensitivity: number): void {
@@ -94,6 +100,7 @@ export class Walker {
 
   /** Ein Substep; dt klein halten (≤ 1/120), Hauptloop teilt auf. */
   update(dt: number, input: WalkerInput): void {
+    this.eyeLag *= Math.exp(-EYE_CATCHUP * dt);
     radialBasis(this.position, this.east, this.up, this.north);
     this.forward.copy(this.north).applyAxisAngle(this.up, this.yaw);
     this.right.crossVectors(this.forward, this.up).normalize();
@@ -168,6 +175,7 @@ export class Walker {
     const support = col.supportRadius(this.position);
     // Ground-Snap mit Toleranz (siehe stepOnTerrain): Treppen abwärts und Kanten.
     if (r <= support || (r - support <= 0.1 && vUp <= 0)) {
+      if (support - r > 0.1) this.lagEye(support - r);
       this.position.copy(dir).multiplyScalar(support);
       if (vUp < 0) this.velocity.addScaledVector(this.up, -vUp);
       this.onGround = true;
@@ -196,7 +204,13 @@ export class Walker {
     const rise = top - target.length();
     if (rise > STEP_MAX || rise <= 0) return null;
     const stepped = this.stepPoint.copy(this.dirOf(target)).multiplyScalar(top + 0.01);
-    return this.bodyBlocked(stepped, BODY) ? null : stepped.clone();
+    if (this.bodyBlocked(stepped, BODY)) return null;
+    this.lagEye(stepped.length() - target.length());
+    return stepped.clone();
+  }
+
+  private lagEye(rise: number): void {
+    this.eyeLag = Math.min(MAX_EYE_LAG, this.eyeLag + rise);
   }
 
   /** Körper-Samples: Mitte + vier Ecken, je Seitenabstand HALF_WIDTH. */
@@ -258,7 +272,7 @@ export class Walker {
     this.forward.copy(this.north).applyAxisAngle(this.up, this.yaw);
     this.right.crossVectors(this.forward, this.up).normalize();
 
-    camera.position.copy(this.position).addScaledVector(this.up, EYE_HEIGHT);
+    camera.position.copy(this.position).addScaledVector(this.up, EYE_HEIGHT - this.eyeLag);
     camera.up.copy(this.up);
     const lookDir = this.forward
       .clone()

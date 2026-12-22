@@ -81,6 +81,23 @@ describe('Walker mit Voxel-Kollision', () => {
     expect(simulate(walker, 3, WALK)).toBeLessThan(0.6); // Start liegt 0,5 m über Grund
   });
 
+  it('beim Stufensteigen folgt das Auge ohne Sprung', () => {
+    const { world, walker, cell } = setup();
+    ring(world, cell, 1);
+    const camera = new THREE.PerspectiveCamera();
+    walker.applyToCamera(camera);
+    let prev = camera.position.length();
+    let maxJump = 0;
+    for (let frame = 0; frame < 180; frame++) {
+      walker.update(1 / 120, WALK);
+      walker.update(1 / 120, WALK);
+      walker.applyToCamera(camera);
+      maxJump = Math.max(maxJump, Math.abs(camera.position.length() - prev));
+      prev = camera.position.length();
+    }
+    expect(maxJump).toBeLessThan(0.2); // vorher ~1 m in einem Bild
+  });
+
   it('eine 1 Block hohe Stufe wird erklommen', () => {
     const { world, walker, cell } = setup();
     ring(world, cell, 1);
