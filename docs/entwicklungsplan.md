@@ -109,7 +109,11 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 ## Phase 3 – Spielbares MVP
 
-> Stand 2026-12-22 (Umsetzung ohne Browser-Abnahme, Typecheck/Tests/Build grün): **Spielmodus** Creative (unbegrenzte Blöcke, eigener Stand) / Story (Standard) per Startmenü und `?mode=` · **Anti-Softlock** Taste U (zurück an die Oberfläche) · **Export/Import** des Stands als JSON im ESC-Menü (Tab „Speichern“, nur gleiche Welt/Modus) · **Audio-Minimal** per WebAudio (Abbauen, Bauen, Handwerk, UI-Klick; M = Ton aus) · **Story-Minimum**: Wrack, 3 Logs, Blaupause als Marker, Taste E zum Lesen/Aufnehmen, Fortschritt im Spielstand. Offen: Story-Fortschrittstabelle, Blaupause schaltet noch kein Rezept frei, Log-Texte sind Platzhalter (story-review §6), Onboarding, Settings/Key-Rebinding/DE-EN, Browser-Abnahme aller Punkte.
+> Stand 2026-12-22 (Umsetzung ohne Browser-Abnahme, Typecheck/Tests/Build grün): **Spielmodus** Creative (unbegrenzte Blöcke, eigener Stand) / Story (Standard) per Startmenü und `?mode=` · **Anti-Softlock** Taste U (zurück an die Oberfläche) · **Export/Import** des Stands als JSON im ESC-Menü (Tab „Speichern“, nur gleiche Welt/Modus) · **Audio-Minimal** per WebAudio (Abbauen, Bauen, Handwerk, UI-Klick; M = Ton aus) · **Story-Minimum**: Wrack, 3 Logs, Blaupause als Marker, Taste E zum Lesen/Aufnehmen, Fortschritt im Spielstand. · **Onboarding**: Checkliste „Erste Schritte“ hakt sich aus dem Spiel selbst ab (Gehen, Abbauen, Setzen, Scannen, Handwerk, Log, Blaupause)
+
+· **Blaupause** schaltet das Rezept „4 Barren → 1 Kiste“ frei (Kiste noch ohne Verwendung) · **Einstellungen** Grafikqualität Niedrig/Hoch (wirkt nach Neuladen) · **persist()** beim Start angefragt · **Story-Stand** im Status-Tab
+
+Offen: Story-Fortschrittstabelle mit Stufen, Log-Texte sind Platzhalter (story-review §6), Tastenbelegung, Ton-Lautstärke, DE/EN/Key-Rebinding/DE-EN, Browser-Abnahme aller Punkte.
 
 - [ ] Spielmodi mit Auswahl im Startmenü: **Creative** (unbegrenzte Blöcke, freier Flug, kein Fortschrittszwang – auch Testmodus für alle späteren Phasen) und **Story** (MVP-Standard: Fortschritt, Scanner, Wrack-Logs). Survival bewusst nicht im MVP (Phase 6)
 - [ ] Inventar/Hotbar

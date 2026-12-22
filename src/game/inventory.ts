@@ -1,6 +1,9 @@
 import { AIR, BEDROCK, GRASS, ORE, STONE, WORKBENCH } from '../voxel/world';
 import { ITEM_BLUEPRINT } from './story';
 
+/** Kiste: erstes Blaupausen-Produkt (noch ohne Platzierung). */
+export const ITEM_CRATE = 102;
+
 /** Gegenstände, die keine Blöcke sind, bekommen Ids ab 100 (Blöcke liegen darunter). */
 export const ITEM_INGOT = 100;
 
@@ -16,6 +19,8 @@ export interface Recipe {
   output: [number, number];
   /** Herstellung nur in Reichweite einer Werkbank. */
   needsWorkbench: true;
+  /** Rezept wird erst durch eine gefundene Blaupause freigeschaltet. */
+  requiresBlueprint?: boolean;
 }
 
 export const RECIPES: Recipe[] = [
@@ -25,6 +30,14 @@ export const RECIPES: Recipe[] = [
     inputs: [[ORE, 2]],
     output: [ITEM_INGOT, 1],
     needsWorkbench: true,
+  },
+  {
+    id: 'kiste',
+    name: '4 Barren → 1 Kiste (Blaupause)',
+    inputs: [[ITEM_INGOT, 4]],
+    output: [ITEM_CRATE, 1],
+    needsWorkbench: true,
+    requiresBlueprint: true,
   },
 ];
 
@@ -36,6 +49,7 @@ export const ITEM_NAMES: Record<number, string> = {
   [WORKBENCH]: 'Werkbank',
   [ITEM_INGOT]: 'Barren',
   [ITEM_BLUEPRINT]: 'Blaupause',
+  [ITEM_CRATE]: 'Kiste',
 };
 
 export class Inventory {
@@ -73,6 +87,7 @@ export class Inventory {
 
   /** Rezept ausführen, wenn alle Zutaten da sind. */
   craft(recipe: Recipe): boolean {
+    if (recipe.requiresBlueprint && this.count(ITEM_BLUEPRINT) < 1) return false;
     if (!recipe.inputs.every(([id, n]) => this.count(id) >= n)) return false;
     for (const [id, n] of recipe.inputs) this.take(id, n);
     this.add(recipe.output[0], recipe.output[1]);

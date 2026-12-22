@@ -16,6 +16,8 @@ import { createInventoryUi } from './ui/inventoryUi';
 import { ChunkManager, VIEW_RADIUS_M } from './voxel/manager';
 import { Sounds } from './audio/sfx';
 import { ITEM_BLUEPRINT, STORY_LOGS, StoryProgress, storyLayout } from './game/story';
+import { Onboarding, stepsFor } from './game/onboarding';
+import { loadQuality, pixelRatioFor, saveQuality, type Quality } from './game/settings';
 import { createBackend, SyncBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt, columnDir } from './voxel/faceGrid';
@@ -51,6 +53,7 @@ const terrain = createTerrain(seed, preset.flat);
 const world = new VoxelWorld(radius, terrain);
 const inv = new Inventory();
 const story = new StoryProgress();
+const onboarding = new Onboarding(gameMode === 'story');
 const invUi = createInventoryUi(document.getElementById('inv')!);
 let craftOpen = false;
 // Start-Vorrat; ein gespeichertes Inventar ersetzt ihn beim Laden.
@@ -70,6 +73,7 @@ inv.add(STONE, 32);
       const saved = JSON.parse(raw) as { inventory?: unknown; story?: unknown };
       inv.fromJSON(saved.inventory);
       story.fromJSON(saved.story);
+      onboarding.fromJSON((saved as { onboarding?: unknown }).onboarding);
     } catch {
       // kaputtes Inventar: Start mit leerem Inventar, Edits bleiben
     }
@@ -85,7 +89,7 @@ function writeSave(): void {
   try {
     localStorage.setItem(
       SAVE_KEY,
-      world.serialize({ inventory: inv.toJSON(), story: story.toJSON() }),
+      world.serialize({ inventory: inv.toJSON(), story: story.toJSON(), onboarding: onboarding.toJSON() }),
     );
     saveStatus = 'ok';
   } catch (err) {
@@ -105,7 +109,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const quality: Quality = loadQuality();
+renderer.setPixelRatio(pixelRatioFor(quality, devicePixelRatio));
+// Spielstand soll der Browser nicht unter Speicherdruck löschen (best effort).
+void navigator.storage?.persist?.();
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 
@@ -217,6 +224,7 @@ document.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('button, .menu-tile, .preset-btn')) sounds.play('ui');
 });
 // Export/Import des Spielstands als Datei. Import nur für dieselbe Welt (Seed, Radius, Modus).
+menu.onQuality = (q) => saveQuality(q);
 menu.onExport = () => {
   writeSave();
   const raw = localStorage.getItem(SAVE_KEY);
@@ -327,6 +335,10 @@ function openMenu(): void {
   menu.show({
     mode,
     gameMode,
+    quality,
+    storyStatus: storyPoints
+      ? `Logs ${story.logsRead.size}/${STORY_LOGS.length} · Blaupause ${story.blueprintTaken ? 'gefunden' : 'offen'}`
+      : '–',
     approach: flight.approach,
     preset: preset.id,
     spawn,
@@ -460,6 +472,7 @@ function interactStory(): boolean {
   const near = (i: number): boolean => pos.distanceTo(storyMarkerPos[i]) <= STORY_REACH_M;
   if (!story.blueprintTaken && near(0)) {
     story.blueprintTaken = true;
+    onboarding.mark('blueprint');
     inv.add(ITEM_BLUEPRINT, 1);
     scheduleSave();
     showStoryMessage('Blaupause gefunden – im Inventar unter „Blaupause“.');
@@ -468,6 +481,7 @@ function interactStory(): boolean {
   for (let i = 0; i < STORY_LOGS.length; i++) {
     if (!near(i + 1)) continue;
     const log = STORY_LOGS[i];
+    onboarding.mark('log');
     if (story.readLog(log.id)) {
       logMarkers[i].visible = false;
       scheduleSave();
@@ -507,6 +521,7 @@ function handleItemKey(code: string): boolean {
       if (recipe && nearWorkbench() && recipe.needsWorkbench && inv.craft(recipe)) {
         scheduleSave();
         sounds.play('craft');
+        onboarding.mark('craft');
       }
     } else {
       inv.select(n);
@@ -518,6 +533,7 @@ function handleItemKey(code: string): boolean {
     return true;
   }
   if (code === 'KeyG') {
+    onboarding.mark('scan');
     invUi.showScan(scanOre(), SCAN_RADIUS);
     return true;
   }
@@ -613,6 +629,7 @@ function editTarget(place: boolean): void {
   if (place && consumesOnPlace(gameMode)) inv.take(placeId);
   else if (!place && consumesOnPlace(gameMode)) inv.add(mined);
   sounds.play(place ? 'place' : 'mine');
+  onboarding.mark(place ? 'place' : 'mine');
   manager.remeshAround(cell.face, cell.i, cell.j, cell.k);
   scheduleSave();
 }
@@ -633,6 +650,39 @@ addEventListener('resize', () => {
 // Eigene Zeitmessung statt THREE.Clock (seit r183 veraltet). rawDt geht unverändert
 // an das HUD, damit FPS und Frame-Max echte Werte zeigen; dt ist für die Simulation gekappt.
 let lastFrameT = performance.now();
+// Onboarding-Checkliste (unten links, verschwindet nach Abschluss).
+let onboardEl: HTMLElement | null = null;
+let onboardHideTimer = 0;
+function renderOnboarding(): void {
+  if (!onboardEl) {
+    onboardEl = document.createElement('div');
+    onboardEl.id = 'onboarding';
+    onboardEl.style.cssText =
+      'position:fixed;left:12px;top:45%;max-width:320px;padding:10px 12px;background:rgba(10,14,20,0.78);' +
+      'color:#e6ecf2;border-radius:6px;font:13px/1.5 system-ui,sans-serif;z-index:10;pointer-events:none';
+    document.body.appendChild(onboardEl);
+  }
+  const items = onboarding.items;
+  const head = onboarding.complete ? 'Erste Schritte geschafft' : 'Erste Schritte';
+  onboardEl.innerHTML =
+    `<div style="font-weight:600;margin-bottom:4px">${head}</div>` +
+    items
+      .map((i) => `<div style="opacity:${i.done ? 0.5 : 1}">${i.done ? '☑' : '☐'} ${i.text}</div>`)
+      .join('');
+  onboardEl.style.display = 'block';
+  if (onboarding.complete) {
+    clearTimeout(onboardHideTimer);
+    onboardHideTimer = window.setTimeout(() => {
+      if (onboardEl) onboardEl.style.display = 'none';
+    }, 6000);
+  }
+}
+onboarding.onChange = renderOnboarding;
+if (stepsFor(gameMode === 'story').length > 0) renderOnboarding();
+// Gehen zählt erst ab ca. 4 m Strecke, damit Stehenbleiben oder Drehen nicht reicht.
+const onboardLastPos = walker.position.clone();
+let onboardWalked = 0;
+
 renderer.setAnimationLoop(() => {
   const now = performance.now();
   const rawDt = (now - lastFrameT) / 1000;
@@ -668,6 +718,11 @@ renderer.setAnimationLoop(() => {
   camera.position.sub(originVec);
 
   const active = mode === 'walk' ? walker : flight;
+  if (mode === 'walk' && !onboarding.isDone('move')) {
+    onboardWalked += walker.position.distanceTo(onboardLastPos);
+    if (onboardWalked > 4) onboarding.mark('move');
+  }
+  onboardLastPos.copy(walker.position);
   const alt = active.altitude;
   manager.update(active.position);
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung

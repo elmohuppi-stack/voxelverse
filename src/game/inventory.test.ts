@@ -54,3 +54,17 @@ describe('Inventar', () => {
     expect(copy.count(ORE)).toBe(2);
   });
 });
+
+describe('Blaupausen-Rezept', () => {
+  it('bleibt ohne Blaupause gesperrt und klappt damit', async () => {
+    const { RECIPES, ITEM_INGOT, Inventory, ITEM_CRATE } = await import('./inventory');
+    const { ITEM_BLUEPRINT } = await import('./story');
+    const recipe = RECIPES.find((r) => r.id === 'kiste')!;
+    const inv = new Inventory();
+    inv.add(ITEM_INGOT, 4);
+    expect(inv.craft(recipe)).toBe(false);
+    inv.add(ITEM_BLUEPRINT, 1);
+    expect(inv.craft(recipe)).toBe(true);
+    expect(inv.count(ITEM_CRATE)).toBe(1);
+  });
+});

@@ -1,6 +1,7 @@
 import { dirToFaceUV, FACE_NAMES } from '../core/coordinates';
 import { PRESETS, PRESET_ORDER, type PresetId } from '../world/presets';
 import { GAME_MODE_LABELS, GAME_MODES, type GameMode } from '../game/gameMode';
+import { QUALITY_LABELS, type Quality } from '../game/settings';
 
 export type SpawnId = 'surface' | 'orbit' | 'edge';
 
@@ -13,6 +14,8 @@ const SPAWNS: [SpawnId, string][] = [
 export interface MenuInfo {
   mode: 'walk' | 'flight';
   gameMode: GameMode;
+  quality: Quality;
+  storyStatus: string;
   approach: boolean;
   preset: PresetId;
   spawn: SpawnId;
@@ -28,11 +31,12 @@ export interface MenuInfo {
   near: number;
 }
 
-type ViewId = 'main' | 'new' | 'save' | 'status' | 'controls' | 'params';
+type ViewId = 'main' | 'new' | 'save' | 'settings' | 'status' | 'controls' | 'params';
 
 const TILES: [ViewId, string][] = [
   ['new', 'Neue Welt'],
   ['save', 'Speichern'],
+  ['settings', 'Einstellungen'],
   ['status', 'Status'],
   ['controls', 'Steuerung'],
   ['params', 'URL-Parameter'],
@@ -84,6 +88,7 @@ export class Menu {
   /** Wird von main.ts gesetzt: Export der Welt als Datei / Import aus Text. */
   onExport: (() => void) | null = null;
   onImport: ((text: string) => string | null) | null = null;
+  onQuality: ((q: Quality) => void) | null = null;
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('click', (e) => {
@@ -114,6 +119,15 @@ export class Menu {
       }
       if (target.closest('#world-start')) this.startWorld();
       if (target.closest('#save-export')) this.onExport?.();
+      const qBtn = target.closest<HTMLElement>('[data-quality]');
+      if (qBtn?.dataset.quality) {
+        const q = qBtn.dataset.quality as Quality;
+        this.onQuality?.(q);
+        for (const b of this.el.querySelectorAll<HTMLElement>('[data-quality]')) {
+          b.classList.toggle('active', b.dataset.quality === q);
+        }
+        this.setSettingsMessage('Gespeichert – wirkt nach dem Neuladen der Seite.');
+      }
     });
     el.addEventListener('change', (e) => {
       const input = e.target as HTMLInputElement;
@@ -234,6 +248,22 @@ export class Menu {
             <p id="save-msg" class="menu-note"></p>`,
           )}
           ${viewHtml(
+            'settings',
+            `
+            ${backHtml('Einstellungen')}
+            <h4>Grafikqualität</h4>
+            <div class="preset-row">
+              ${(Object.keys(QUALITY_LABELS) as Quality[])
+                .map(
+                  (q) =>
+                    `<button type="button" data-quality="${q}" class="preset-btn${q === info.quality ? ' active' : ''}">${QUALITY_LABELS[q]}</button>`,
+                )
+                .join('')}
+            </div>
+            <p id="settings-msg" class="menu-note"></p>
+            <p class="menu-note">Weitere Einstellungen (Tastenbelegung, Sprache, Ton-Lautstärke) folgen.</p>`,
+          )}
+          ${viewHtml(
             'status',
             `
             ${backHtml('Status')}
@@ -242,6 +272,7 @@ export class Menu {
               <span>Modus</span><span>${modeLabel}</span>
               <span>Welt</span><span>${PRESETS[info.preset].label}</span>
               <span>Spielmodus</span><span>${GAME_MODE_LABELS[info.gameMode]}</span>
+              <span>Story</span><span>${info.storyStatus}</span>
               <span>Startpunkt</span><span>${spawnLabel}</span>
               <span>Seed / Radius</span><span>${info.seed} / ${info.radius} m</span>
               <span>Position</span><span>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} · z ${p.z.toFixed(1)}</span>
@@ -276,6 +307,11 @@ export class Menu {
       </div>`;
     this.el.classList.remove('hidden');
     this.open = true;
+  }
+
+  setSettingsMessage(text: string): void {
+    const el = this.el.querySelector<HTMLElement>('#settings-msg');
+    if (el) el.textContent = text;
   }
 
   setSaveMessage(text: string): void {
