@@ -9,7 +9,7 @@ export interface ChunkBackend {
    * Stellt einen Chunk-Build in die Warteschlange. `getEdits` wird nur aufgerufen,
    * wenn der Worker die Revision `rev` noch nicht hält (sonst spart man die Kopie).
    */
-  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void;
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot, step?: number): void;
   onBuilt(cb: (res: ChunkResponse) => void): void;
   dispose(): void;
 }
@@ -27,6 +27,8 @@ interface Pending {
   rev: number;
   getEdits: EditSnapshot;
   worker: number;
+  /** Blockgröße (m). Grobe Ebenen tragen keine Edits und berühren den Edit-Stand nicht. */
+  step: number;
 }
 
 /**
@@ -82,7 +84,7 @@ export class WorkerBackend implements ChunkBackend {
     this.workers = [];
     this.fallback = new SyncBackend(this.seed, this.radius, this.flat);
     this.fallback.onBuilt((res) => this.emit(res));
-    for (const [id, p] of this.pending) this.fallback.build(id, p.coord, p.rev, p.getEdits);
+    for (const [id, p] of this.pending) this.fallback.build(id, p.coord, p.rev, p.getEdits, p.step);
   }
 
   private emit(res: ChunkResponse): void {
@@ -91,7 +93,8 @@ export class WorkerBackend implements ChunkBackend {
   }
 
   private send(idx: number, id: number, p: Pending): void {
-    const sendEdits = this.workerRev[idx] !== p.rev;
+    const fine = p.step === 1;
+    const sendEdits = fine && this.workerRev[idx] !== p.rev;
     const req: ChunkRequest = {
       type: 'build',
       id,
@@ -100,18 +103,19 @@ export class WorkerBackend implements ChunkBackend {
       flat: this.flat,
       coord: p.coord,
       rev: p.rev,
+      step: p.step,
     };
     if (sendEdits) req.edits = p.getEdits();
-    this.workerRev[idx] = p.rev;
+    if (fine) this.workerRev[idx] = p.rev;
     p.worker = idx;
     this.workers[idx].postMessage(req);
   }
 
-  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void {
-    const p: Pending = { coord, rev, getEdits, worker: 0 };
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot, step = 1): void {
+    const p: Pending = { coord, rev, getEdits, worker: 0, step };
     this.pending.set(id, p);
     if (this.fallback) {
-      this.fallback.build(id, coord, rev, getEdits);
+      this.fallback.build(id, coord, rev, getEdits, step);
       return;
     }
     const idx = this.next % this.count;
@@ -142,9 +146,10 @@ export class SyncBackend implements ChunkBackend {
     private readonly flat: boolean = false,
   ) {}
 
-  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot): void {
-    const edits = rev === this.lastRev ? undefined : getEdits();
-    this.lastRev = rev;
+  build(id: number, coord: ChunkCoord, rev: number, getEdits: EditSnapshot, step = 1): void {
+    const fine = step === 1;
+    const edits = fine && rev !== this.lastRev ? getEdits() : undefined;
+    if (fine) this.lastRev = rev;
     const res = this.core.handle({
       type: 'build',
       id,
@@ -154,6 +159,7 @@ export class SyncBackend implements ChunkBackend {
       coord,
       rev,
       edits,
+      step,
     });
     this.cb?.(res);
   }

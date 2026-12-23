@@ -25,13 +25,17 @@ export class ChunkWorkerCore {
     }
     const world = this.world;
     const t0 = performance.now();
-    if (req.edits) {
-      world.edits.clear();
-      for (const [k, v] of req.edits) world.edits.set(k, v);
-      this.rev = req.rev;
-    } else if (req.rev !== this.rev) {
-      // Der Hauptthread schickt Edits bei jeder Revisionsänderung; ohne sie bleibt nur ein Fehler.
-      throw new Error(`Edit-Cache veraltet (Worker rev ${this.rev}, Request rev ${req.rev})`);
+    const step = req.step ?? 1;
+    // Grobe Ebenen (LOD-Ring) nutzen nur Terrain: der Edit-Stand des Feinrasters bleibt unberührt.
+    if (step === 1) {
+      if (req.edits) {
+        world.edits.clear();
+        for (const [k, v] of req.edits) world.edits.set(k, v);
+        this.rev = req.rev;
+      } else if (req.rev !== this.rev) {
+        // Der Hauptthread schickt Edits bei jeder Revisionsänderung; ohne sie bleibt nur ein Fehler.
+        throw new Error(`Edit-Cache veraltet (Worker rev ${this.rev}, Request rev ${req.rev})`);
+      }
     }
     const mesh: ChunkMeshData | null = buildChunkMeshData(
       world,
@@ -40,7 +44,7 @@ export class ChunkWorkerCore {
       req.coord.cx,
       req.coord.cy,
       req.coord.cz,
-      req.step ?? 1,
+      step,
     );
     return {
       type: 'built',

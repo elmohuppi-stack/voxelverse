@@ -16,6 +16,13 @@ import type { ChunkResponse } from './chunkProtocol';
 import { BUILD_HEADROOM, chunkKey, type ChunkCoord, type VoxelWorld } from './world';
 
 export const VIEW_RADIUS_M = 200;
+
+/** Ring-Optionen: Blockgröße und Radiusband (m). Standard = bisheriger Voxel-Nahbereich. */
+export interface ChunkManagerOptions {
+  step?: number;
+  innerM?: number;
+  outerM?: number;
+}
 const STREAM_MARGIN = CHUNK; // Überhang, damit die Fog-Grenze nie vor der Chunk-Grenze liegt
 const MAX_IN_FLIGHT = 6;
 const UPLOADS_PER_FRAME = 3;
@@ -75,6 +82,14 @@ export class ChunkManager {
   private reach = VIEW_RADIUS_M + STREAM_MARGIN;
   private playerRho = 0;
   private colRange = new Map<string, { sMin: number; sMax: number }>();
+  /** Blockgröße (m) dieses Managers: 1 = Voxel-Nahbereich, 2/4/8 = LOD-Ring. */
+  private readonly step: number;
+  /** Chunk-Spanne in Zellen (CHUNK · step). */
+  private readonly span: number;
+  /** Ring: Säulen näher als dieser Abstand (m) bleiben beim Feinraster. */
+  private readonly innerM: number;
+  /** Äußerer Streifenradius (m). */
+  private readonly outerM: number;
 
   constructor(
     private readonly world: VoxelWorld,
@@ -83,7 +98,12 @@ export class ChunkManager {
     private readonly parent: THREE.Object3D,
     private readonly backend: ChunkBackend,
     material?: THREE.Material,
+    opts: ChunkManagerOptions = {},
   ) {
+    this.step = opts.step ?? 1;
+    this.span = CHUNK * this.step;
+    this.innerM = opts.innerM ?? 0;
+    this.outerM = opts.outerM ?? VIEW_RADIUS_M + STREAM_MARGIN;
     this.material =
       material ??
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -98,7 +118,7 @@ export class ChunkManager {
     // Planar-Abstand des Spielers vom Face-Mittelpunkt (Meter) – nötig, um die
     // Planar-Abdeckung in Bogen-/Sehnenmaß für die Heightfield-Maske umzurechnen.
     this.playerRho = Math.hypot(u - this.g.half, v - this.g.half);
-    const reach = VIEW_RADIUS_M + STREAM_MARGIN;
+    const reach = this.outerM;
     this.reach = reach;
 
     this.wanted = new Set<string>();
@@ -154,7 +174,7 @@ export class ChunkManager {
     }
     if (this.sortDirty) {
       // Bei gleicher Distanz: vertikale Nähe zum Spieler zuerst (Boden unter den Füßen).
-      const pcz = Math.floor(c.k / CHUNK);
+      const pcz = Math.floor(c.k / this.span);
       this.queue.sort(
         (a, b) =>
           a.dist - b.dist ||
@@ -180,7 +200,7 @@ export class ChunkManager {
   private computeCoveredRadius(): number {
     let nearest = Infinity;
     for (const col of this.surfaceCols) {
-      if (col.dist - CHUNK >= nearest) continue;
+      if (col.dist - this.span >= nearest) continue;
       for (let cz = col.czMin; cz <= col.czMax; cz++) {
         const key = chunkKey({ face: col.face, cx: col.cx, cy: col.cy, cz });
         // Luft-Chunks (empty) sind ein gültiges Ergebnis und decken ab – sonst
@@ -197,8 +217,8 @@ export class ChunkManager {
     // Mittelpunkt ausgewählt, der Rand ist also gezackt: lückenlos ist nur reach
     // minus die halbe Chunk-Diagonale.
     return nearest === Infinity
-      ? this.reach - CHUNK * Math.SQRT1_2
-      : Math.max(0, nearest - CHUNK);
+      ? this.reach - this.span * Math.SQRT1_2
+      : Math.max(0, nearest - this.span);
   }
 
   get coveredRadius(): number {
@@ -275,7 +295,7 @@ export class ChunkManager {
     this.inFlight.set(id, key);
     this.inFlightKeys.add(key);
     if (priority) this.sortDirty = true;
-    this.backend.build(id, coord, this.world.revision, () => [...this.world.edits.entries()]);
+    this.backend.build(id, coord, this.world.revision, () => [...this.world.edits.entries()], this.step);
   }
 
   private applyInbox(): void {
@@ -328,14 +348,15 @@ export class ChunkManager {
     const hit = this.colRange.get(ck);
     if (hit) return hit;
     const size = this.g.size;
-    const i0 = Math.max(0, cx * CHUNK);
-    const j0 = Math.max(0, cy * CHUNK);
-    const i1 = Math.min(size - 1, i0 + CHUNK - 1);
-    const j1 = Math.min(size - 1, j0 + CHUNK - 1);
+    const i0 = Math.max(0, cx * this.span);
+    const j0 = Math.max(0, cy * this.span);
+    const i1 = Math.min(size - 1, i0 + this.span - 1);
+    const j1 = Math.min(size - 1, j0 + this.span - 1);
     let sMin = Infinity;
     let sMax = -Infinity;
-    for (let i = i0; i <= i1; i++) {
-      for (let j = j0; j <= j1; j++) {
+    // Stride = Blockgröße: nur die Spalten, die der Mesher der Ebene tatsächlich abtastet.
+    for (let i = i0; i <= i1; i += this.step) {
+      for (let j = j0; j <= j1; j += this.step) {
         const s = this.world.surfaceK(face, i, j);
         if (s < sMin) sMin = s;
         if (s > sMax) sMax = s;
@@ -348,16 +369,17 @@ export class ChunkManager {
 
   /** Chunk-Säule (cx, cy) mit vertikalem Bereich aus der Terrainhöhe der Säule. */
   private addColumn(face: FaceId, cx: number, cy: number, dist: number): void {
+    if (dist < this.innerM) return;
     const { sMin, sMax } = this.columnRange(face, cx, cy);
-    const czMin = Math.floor((sMin - DEPTH - SURFACE_MARGIN) / CHUNK);
-    const czMax = Math.floor((sMax + BUILD_HEADROOM + SURFACE_MARGIN) / CHUNK);
+    const czMin = Math.floor((sMin - DEPTH - SURFACE_MARGIN) / this.span);
+    const czMax = Math.floor((sMax + BUILD_HEADROOM + SURFACE_MARGIN) / this.span);
     this.surfaceCols.push({
       face,
       cx,
       cy,
       dist,
-      czMin: Math.floor((sMin - SURFACE_MARGIN) / CHUNK),
-      czMax: Math.floor((sMax + SURFACE_MARGIN) / CHUNK),
+      czMin: Math.floor((sMin - SURFACE_MARGIN) / this.span),
+      czMax: Math.floor((sMax + SURFACE_MARGIN) / this.span),
     });
     for (let cz = czMin; cz <= czMax; cz++) {
       const key = chunkKey({ face, cx, cy, cz });
@@ -368,14 +390,14 @@ export class ChunkManager {
   }
 
   private addDisc(face: FaceId, u: number, v: number, radius: number, baseDist: number): void {
-    const maxCx = Math.ceil(this.g.size / CHUNK) - 1;
-    const cx0 = Math.max(0, Math.floor((u - radius) / CHUNK));
-    const cx1 = Math.min(maxCx, Math.floor((u + radius) / CHUNK));
-    const cy0 = Math.max(0, Math.floor((v - radius) / CHUNK));
-    const cy1 = Math.min(maxCx, Math.floor((v + radius) / CHUNK));
+    const maxCx = Math.ceil(this.g.size / this.span) - 1;
+    const cx0 = Math.max(0, Math.floor((u - radius) / this.span));
+    const cx1 = Math.min(maxCx, Math.floor((u + radius) / this.span));
+    const cy0 = Math.max(0, Math.floor((v - radius) / this.span));
+    const cy1 = Math.min(maxCx, Math.floor((v + radius) / this.span));
     for (let cx = cx0; cx <= cx1; cx++) {
       for (let cy = cy0; cy <= cy1; cy++) {
-        const d = Math.hypot((cx + 0.5) * CHUNK - u, (cy + 0.5) * CHUNK - v);
+        const d = Math.hypot((cx + 0.5) * this.span - u, (cy + 0.5) * this.span - v);
         if (d <= radius) this.addColumn(face, cx, cy, baseDist + d);
       }
     }
@@ -400,18 +422,18 @@ export class ChunkManager {
     const q = m.s * (free - 0.5) + m.t + 0.5;
     const edgePos = m.fixedVal === 0 ? 0 : this.g.size;
     const inward = m.fixedVal === 0 ? 1 : -1;
-    const maxC = Math.ceil(this.g.size / CHUNK) - 1;
+    const maxC = Math.ceil(this.g.size / this.span) - 1;
     const pLo = inward === 1 ? edgePos : edgePos - (reach - d);
     const pHi = inward === 1 ? edgePos + (reach - d) : edgePos;
-    const p0 = Math.max(0, Math.ceil(pLo / CHUNK - 0.5));
-    const p1 = Math.min(maxC, Math.floor(pHi / CHUNK - 0.5));
-    const f0 = Math.max(0, Math.ceil((q - reach) / CHUNK - 0.5));
-    const f1 = Math.min(maxC, Math.floor((q + reach) / CHUNK - 0.5));
+    const p0 = Math.max(0, Math.ceil(pLo / this.span - 0.5));
+    const p1 = Math.min(maxC, Math.floor(pHi / this.span - 0.5));
+    const f0 = Math.max(0, Math.ceil((q - reach) / this.span - 0.5));
+    const f1 = Math.min(maxC, Math.floor((q + reach) / this.span - 0.5));
     for (let p = p0; p <= p1; p++) {
-      const depth = inward * ((p + 0.5) * CHUNK - edgePos);
+      const depth = inward * ((p + 0.5) * this.span - edgePos);
       if (depth < 0 || depth + d > reach) continue;
       for (let f = f0; f <= f1; f++) {
-        const parallel = (f + 0.5) * CHUNK;
+        const parallel = (f + 0.5) * this.span;
         const dist = Math.hypot(parallel - q, depth + d);
         if (dist > reach) continue;
         const cx = m.fixedAxis === 'i' ? p : f;
