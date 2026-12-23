@@ -202,3 +202,20 @@ describe('Flight – Kamera im Anflug', () => {
     expect(flight.pitch).toBeGreaterThan(-0.5); // Aufsetzen mit Blick nach vorn
   });
 });
+
+describe('lookAt (Debug-Blick)', () => {
+  it('Kamera zeigt danach auf den Zielpunkt', () => {
+    const R = 1000;
+    const flight = new Flight(() => R, R);
+    flight.startInOrbit(new THREE.Vector3(0, 1, 0), 600, 0);
+    const dirT = new THREE.Vector3(Math.sin(0.32), Math.cos(0.32), 0);
+    const target = dirT.clone().multiplyScalar(R);
+    flight.lookAt(target);
+    const cam = new THREE.PerspectiveCamera(75, 1, 0.1, 50000);
+    flight.applyToCamera(cam);
+    const want = target.clone().sub(flight.position).normalize();
+    const got = new THREE.Vector3();
+    cam.getWorldDirection(got);
+    expect(got.dot(want)).toBeGreaterThan(0.999);
+  });
+});

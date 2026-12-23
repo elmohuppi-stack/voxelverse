@@ -14,6 +14,8 @@ export interface ChunkRequest {
   /** Testplanet: glattes Terrain (konstante Höhe). Default false. */
   flat?: boolean;
   coord: ChunkCoord;
+  /** Blockgröße in m (1 = Voxel-Nahbereich, 2/4/8 = LOD-Ring). Default 1. */
+  step?: number;
   /** Edit-Revision, zu der `edits` gehört bzw. die der Worker bereits hält. */
   rev: number;
   edits?: [string, number][];

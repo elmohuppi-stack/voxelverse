@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
 import { maskRadii } from './core/maskMetric';
+import { RINGS_ACTIVE, RING_BANDS, bandHoleRanges, fogFarBaseM, maskCoverageM, ringFadeAt } from './world/lodRings';
+import { applyBandHole, createBandHoleCenter } from './world/bandHole';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
@@ -29,7 +31,7 @@ import { Sounds } from './audio/sfx';
 import { ITEM_BLUEPRINT, STORY_LOGS, StoryProgress, storyLayout } from './game/story';
 import { Onboarding, stepsFor } from './game/onboarding';
 import { loadQuality, pixelRatioFor, saveQuality, type Quality } from './game/settings';
-import { createBackend, SyncBackend } from './voxel/chunkBackend';
+import { createBackend, SyncBackend, WorkerBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt, columnDir } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
@@ -54,7 +56,7 @@ const BLEND_RING_M = 24;
 // S4: ?orbit=1 startet im Orbit (30 km), ?orbit=5000 mit eigener Höhe;
 // ?rebase=… überschreibt die Rebase-Schwelle (Spec-Richtwert 10 km, messen).
 const orbitParam = params.get('orbit');
-const orbitAlt = orbitParam !== null && Number(orbitParam) >= 100 ? Number(orbitParam) : 30000;
+const orbitAlt = orbitParam !== null && Number(orbitParam) >= 10 ? Number(orbitParam) : 30000;
 const rebaseThreshold = Math.max(100, Number(params.get('rebase')) || REBASE_THRESHOLD_M);
 // Startpunkt für die Welt-Auswahl im ESC-Menü (Oberfläche / Orbit / Würfelkante).
 const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edge' : 'surface';
@@ -179,7 +181,11 @@ let zoneOn = preset.zoneOverlay;
 
 // Voxel nur in Bodennähe; aus der Höhe zeigt allein das Heightfield den Planeten.
 const fade = { uVoxelFade: { value: 1 } };
-const planet = buildPlanet(terrain, radius, zone, fade);
+// Ringe blenden später aus (400–1000 m) als die Voxel-Nähe (40–110 m); der Planet
+// nutzt innerhalb der Fein-Grenze voxelFade, außerhalb ringFade (fineChord setzt unten).
+const ringFade = { uVoxelFade: { value: 1 } };
+const fineChord = { value: Infinity };
+const planet = buildPlanet(terrain, radius, zone, fade, ringFade, fineChord);
 worldRoot.add(planet.group);
 // Testplanet bleibt merkmalslos (glatt) – Landmarks würden Nähte verdecken.
 const landmarks = preset.landmarks
@@ -239,6 +245,49 @@ const backend = params.has('sync')
   ? new SyncBackend(seed, radius, preset.flat)
   : createBackend(seed, radius, preset.flat);
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
+// Voxel-LOD-Ring (2/4/8 m): je Band ein eigener Manager mit eigenem Backend, weil
+// ein Backend nur einen Rückruf hält. Worker-Pool klein, da die Ringe weniger Arbeit je Chunk haben.
+const RING_DEBUG_COLORS = [0xff2030, 0x20e040, 0x2060ff];
+// Harte Bandgrenzen: Fein-Band endet an seiner Außenkante, jeder Ring zeichnet nur
+// zwischen seinen Grenzen. Ein Mittelpunkt für alle Materialien, pro Frame gesetzt.
+const holeCenter = createBandHoleCenter();
+const holeRanges = bandHoleRanges(radius);
+fineChord.value = holeRanges.fine.outer;
+applyBandHole(blockMaterial, holeCenter, {
+  inner: { value: holeRanges.fine.inner },
+  outer: { value: holeRanges.fine.outer },
+});
+const ringMaterials: THREE.Material[] = [];
+const ringManagers = RING_BANDS.map((band, i) => {
+  const ringBackend = params.has('sync') || typeof Worker === 'undefined'
+    ? new SyncBackend(seed, radius, preset.flat)
+    : new WorkerBackend(seed, radius, preset.flat, 1);
+  // Eigenes Material je Ring (Zone, Fade, Grenzen); Debug ?ringdebug: einfarbig.
+  let ringMaterial: THREE.Material;
+  if (params.has('ringdebug')) {
+    ringMaterial = new THREE.MeshBasicMaterial({ color: RING_DEBUG_COLORS[i % RING_DEBUG_COLORS.length] });
+  } else {
+    const std = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      map: blockMaterial.map,
+    });
+    applyZoneOverlay(std, zone);
+    applyVoxelFade(std, ringFade);
+    ringMaterial = std;
+  }
+  applyBandHole(ringMaterial, holeCenter, {
+    inner: { value: holeRanges.bands[i].inner },
+    outer: { value: holeRanges.bands[i].outer },
+  });
+  ringMaterials.push(ringMaterial);
+  return new ChunkManager(world, world.grid, worldRoot, ringBackend, ringMaterial, {
+    step: band.step,
+    innerM: band.innerM,
+    outerM: band.outerM,
+  });
+});
 // Voxel-Kollision: Wände, Stufen (≤ 1 Block), Decken und Stütze unter Tunneln.
 const sounds = new Sounds();
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, {
@@ -356,6 +405,16 @@ let mode: 'walk' | 'flight' = 'walk';
 if (params.has('orbit')) {
   flight.startInOrbit(spawnDir, orbitAlt, walker.yaw);
   mode = 'flight';
+  // Debug: ?orbit=H&ringborder=M setzt den Blick auf den Bodenpunkt M Meter Bogen
+  // vom Spawn, damit eine Bandgrenze (232/320/500 m) ins Bild kommt.
+  const border = Number(params.get('ringborder'));
+  if (params.has('ringborder') && border > 0) {
+    const axis = Math.abs(spawnDirN.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(spawnDirN, axis).normalize();
+    const th = border / radius;
+    const dirT = spawnDirN.clone().multiplyScalar(Math.cos(th)).addScaledVector(tangent, Math.sin(th));
+    flight.lookAt(dirT.clone().multiplyScalar(world.groundRadiusAt(dirT)));
+  }
 }
 hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
 shipMesh.visible = mode === 'walk' || thirdPerson;
@@ -381,6 +440,7 @@ const KEY_HELP: [string, string][] = [
   ['R', 'Schiff rufen'],
   ['V', '1. / 3. Person'],
   ['M / F3 / F4', 'Ton / Debug / Markierung'],
+  ['O', 'Erste Schritte ein-/ausblenden'],
   ['Esc / H', 'Menü / diese Hilfe'],
 ];
 {
@@ -536,6 +596,13 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyH') {
     keysEl.style.display = keysEl.style.display === 'none' ? 'block' : 'none';
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyO') {
+    onboardHidden = !onboardHidden;
+    localStorage.setItem(ONBOARD_HIDDEN_KEY, onboardHidden ? '1' : '0');
+    renderOnboarding();
     e.preventDefault();
     return;
   }
@@ -1179,6 +1246,9 @@ let lastFrameT = performance.now();
 // Onboarding-Checkliste (unten links, verschwindet nach Abschluss).
 let onboardEl: HTMLElement | null = null;
 let onboardHideTimer = 0;
+// O blendet die Checkliste aus; die Wahl bleibt gespeichert.
+const ONBOARD_HIDDEN_KEY = 'voxelverse.onboardingHidden';
+let onboardHidden = localStorage.getItem(ONBOARD_HIDDEN_KEY) === '1';
 function renderOnboarding(): void {
   if (!onboardEl) {
     onboardEl = document.createElement('div');
@@ -1195,7 +1265,7 @@ function renderOnboarding(): void {
     items
       .map((i) => `<div style="opacity:${i.done ? 0.5 : 1}">${i.done ? '☑' : '☐'} ${i.text}</div>`)
       .join('');
-  onboardEl.style.display = 'block';
+  onboardEl.style.display = onboardHidden ? 'none' : 'block';
   if (onboarding.complete) {
     clearTimeout(onboardHideTimer);
     onboardHideTimer = window.setTimeout(() => {
@@ -1263,22 +1333,32 @@ renderer.setAnimationLoop(() => {
   onboardLastPos.copy(walker.position);
   const alt = active.altitude;
   manager.update(active.position);
+  if (RINGS_ACTIVE) for (const m of ringManagers) m.update(active.position);
   // Heightfield-LOD: Quadtree-Auswahl nach Kameradistanz (planet-lokal).
   planet.updateLod(active.position);
   fade.uVoxelFade.value = voxelFade(alt);
   // Ganz ausgeblendet: Zeichenaufrufe sparen (neu geladene Chunks verwirft der Shader).
   blockMaterial.visible = fade.uVoxelFade.value > 0;
+  // Ringe haben eigenen Höhen-Fade (400–1000 m); der Debug-Modus bleibt immer sichtbar.
+  ringFade.uVoxelFade.value = ringFadeAt(alt);
+  for (const m of ringMaterials) m.visible = params.has('ringdebug') || ringFade.uVoxelFade.value > 0;
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
   // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
   const dir = active.position.clone().normalize();
   const groundPoint = dir.multiplyScalar(world.groundRadiusAt(dir));
   const maskCenter = frame.toRender(groundPoint);
+  holeCenter.value.copy(maskCenter);
   // Maske = lückenlose Voxel-Abdeckung, aber in der Metrik des Shaders:
   // coveredRadius ist Planar-Maß der Face-Grid-Ebene, planetMesh vergleicht
   // Sehnenlänge zum Bodenpunkt. Unumgerechnet frisst die Maske auf kleinen
   // Planeten einen Ring außerhalb der Abdeckung (Orbit: Sägezahn + Himmelsloch).
   // Zu klein ist harmlos (Voxel-Top verdeckt das Heightfield), zu groß nicht.
-  const mask = maskRadii(radius, manager.playerRhoFromFaceCenter, manager.coveredRadius, BLEND_RING_M);
+  const mask = maskRadii(
+    radius,
+    manager.playerRhoFromFaceCenter,
+    maskCoverageM(manager.coveredRadius, RINGS_ACTIVE),
+    BLEND_RING_M,
+  );
   const maskRadius = params.has('nomask') ? 0 : mask.maskChordM;
   planet.updateMask(maskCenter, maskRadius, groundPoint, mask.blendChordM);
   // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
@@ -1295,7 +1375,7 @@ renderer.setAnimationLoop(() => {
   sky.setUp(upDir.x, upDir.y, upDir.z);
   const fogScale = 1 + alt / 50;
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
-  fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
+  fog.far = params.has('nofog') ? 1e9 + 1 : fogFarBaseM(RINGS_ACTIVE) * fogScale;
 
   updateMining(dt);
   flightHud.update(mode === 'flight' && !menu.isOpen && !touchdown, flight.altitude, flight.velocity.length(), flight.approach, landingOk);
@@ -1327,6 +1407,12 @@ renderer.setAnimationLoop(() => {
       genMaxMs: ms.genMaxMs,
       builtPerSec: ms.builtPerSec,
       viewRadius: VIEW_RADIUS_M,
+      rings: ringManagers
+        .map((m, i) => {
+          const s = m.stats();
+          return `${RING_BANDS[i].step} m ${s.loaded}/${s.wanted}`;
+        })
+        .join('  ·  '),
       maskRadius,
       maskArcM: mask.arcM,
     },

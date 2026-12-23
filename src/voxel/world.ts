@@ -133,6 +133,18 @@ export class VoxelWorld {
     return { face: f, i: ni, j: nj };
   }
 
+  /**
+   * Exakte Zuordnung einer Säule (auch weit außerhalb der Face) auf die Nachbarfläche
+   * über ihre Richtung. Für grobe Ebenen, deren Randspalten über mehr als eine Zelle
+   * hinausragen; normalizeCell deckt nur einen Schritt ab.
+   */
+  normalizeExact(face: FaceId, i: number, j: number): { face: FaceId; i: number; j: number } {
+    const size = this.grid.size;
+    if (i >= 0 && i < size && j >= 0 && j < size) return { face, i, j };
+    const c = cellAt(this.grid, scale(columnDir(this.grid, face, i, j), this.grid.radius));
+    return { face: c.face, i: c.i, j: c.j };
+  }
+
   getBlock(face: FaceId, i: number, j: number, k: number): number {
     if (i < 0 || i >= this.grid.size || j < 0 || j >= this.grid.size) {
       const n = this.normalizeCell(face, i, j);
