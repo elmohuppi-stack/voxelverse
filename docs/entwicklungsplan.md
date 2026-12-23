@@ -104,7 +104,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*. **Stand 2026-12-23:** Heightfield-Quadtree umgesetzt (`world/lodSelection.ts`, `world/planetMesh.ts`): impliziter Baum pro Face nach Kameradistanz, 32×32-Patches mit Skirts, Patch-Cache mit Frame-Budget (6 ms), atomares Umschalten erst bei vollständiger Zerlegung. Headless geprüft (Zerlegung, Skirts, Normalen, Umschalten); Voxel-LOD-Ring 2/4/8 m ist im Spiel verdrahtet (Branch `voxel-lod-ring`, Details in [spec/voxel-lod.md](spec/voxel-lod.md) §3a); Browser-Abnahme der Fein↔Ring-Grenze aus Nahansicht steht noch aus.
 - [x] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion *(Patches samplen weiter `terrain.heightAt`)*
-- [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks *(Umschalten ist atomar, aber noch ohne Morphing: an Stufenwechseln kann es poppen)*
+- [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks **Stand 2026-12-23:** Geomorph pro Vertex (CDLOD, `lodSelection.vertexMorph`): Höhe, Normale und Farbe laufen weich ins Elterngitter, Stufenränder passen exakt aufeinander (Naht-Tests in `planetMesh.test.ts`). Abnahme im Flug steht aus.
 - [x] Vorgefertigtes Schiff, Arcade-Flugsteuerung
 - [x] Landung und Start von der Oberfläche
 - [ ] Atmosphäreneffekte (Himmel, Licht, Nebel). **Stand 2026-12-23:** Übergang ins All umgesetzt (250–1500 m: Himmel wird schwarz, Dunst verschwindet, Sterne leuchten auf, blauer Saum um den Planeten; `world/sky.ts`). Licht unverändert.

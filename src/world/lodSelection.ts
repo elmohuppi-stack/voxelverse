@@ -61,16 +61,24 @@ export function patchDistance(k: PatchKey, cam: Vec3, radius: number): number {
 }
 
 /**
- * Morph-Faktor 0…1 (CDLOD-Stil): 0 = eigenes feines Gitter, 1 = grobes Gitter der
- * Elternstufe. Der Übergang liegt zwischen der eigenen Teilungsdistanz T und 2T.
- * Beim Teilen (Distanz = T) ist der Patch bei 0 und seine Kinder starten bei 1 – dort
- * stimmen die Gitter überein, der Wechsel ist also ohne Sprung. Wurzeln (Tiefe 0)
- * haben keine Elternstufe und morphen nie.
+ * Geomorph-Fenster in Vielfachen der Patch-Kantenlänge (CDLOD). Gemessen pro Vertex.
+ * Ein Patch wird geteilt, wenn seine Mitte näher als SPLIT_FACTOR = 3 Kanten ist; seine
+ * Ecken liegen bis 0,71 Kanten weiter weg, also darf bis 3,75 nichts morphen. Am Übergang
+ * zur gröberen Stufe liegen die Vertices mindestens 6 − 1,41 = 4,59 Kanten entfernt,
+ * dort muss der Morph fertig sein. So passen Nachbarn und Elternstufe exakt aufeinander.
  */
-export function patchMorph(k: PatchKey, cam: Vec3, radius: number): number {
-  if (k.depth === 0) return 0;
-  const t = SPLIT_FACTOR * patchEdgeM(k.depth, radius);
-  const x = Math.min(1, Math.max(0, (patchDistance(k, cam, radius) - t) / t));
+export const MORPH_START = 3.75;
+export const MORPH_END = 4.5;
+
+/**
+ * Morph-Faktor 0…1 eines Vertex im Abstand `dist` (Kamera → Vertex-Richtung auf der
+ * Kugel): 0 = eigenes Gitter, 1 = Gitter der Elternstufe. Wurzeln morphen nie.
+ * Der Vertex-Shader in planetMesh.ts rechnet dasselbe.
+ */
+export function vertexMorph(dist: number, depth: number, radius: number): number {
+  if (depth === 0) return 0;
+  const e = patchEdgeM(depth, radius);
+  const x = Math.min(1, Math.max(0, (dist / e - MORPH_START) / (MORPH_END - MORPH_START)));
   return x * x * (3 - 2 * x);
 }
 

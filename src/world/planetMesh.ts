@@ -6,7 +6,9 @@ import { applyZoneOverlay, type ZoneUniforms } from './zoneOverlay';
 import {
   cellSizeM,
   patchId,
-  patchMorph,
+  MORPH_END,
+  MORPH_START,
+  patchEdgeM,
   patchUV,
   PATCH_CELLS,
   rootPatches,
@@ -154,27 +156,22 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
   }
 
   // Grobes Gitter der Elternstufe (CDLOD-Morph): gerade Gitterpunkte bleiben, ungerade
-  // werden zum Mittel ihrer geraden Nachbarn entlang der ungeraden Achse.
+  // liegen auf der Kante bzw. Diagonale des Elterndreiecks, also auf dem Mittel zweier
+  // gerader Nachbarn. Normale und Farbe ebenso, sonst springt die Beleuchtung.
   const coarse = new Float32Array(n * n * 3);
+  const coarseNrm = new Float32Array(n * n * 3);
+  const coarseCol = new Float32Array(n * n * 3);
+  const pairs = [[positions, coarse], [normals, coarseNrm], [colors, coarseCol]];
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const idx = j * n + i;
-      const oddI = i % 2 === 1;
-      const oddJ = j % 2 === 1;
-      const nb: number[] = oddI && oddJ
-        ? [(j - 1) * n + i - 1, (j - 1) * n + i + 1, (j + 1) * n + i - 1, (j + 1) * n + i + 1]
-        : oddI
-          ? [j * n + i - 1, j * n + i + 1]
-          : oddJ
-            ? [(j - 1) * n + i, (j + 1) * n + i]
-            : [];
-      for (let c = 0; c < 3; c++) {
-        if (nb.length === 0) {
-          coarse[idx * 3 + c] = positions[idx * 3 + c];
-        } else {
-          let s = 0;
-          for (const q of nb) s += positions[q * 3 + c];
-          coarse[idx * 3 + c] = s / nb.length;
+      const oddI = i % 2;
+      const oddJ = j % 2;
+      // Ungerade/ungerade: die Elterndiagonale läuft von (i+1, j−1) nach (i−1, j+1).
+      const step = oddI && oddJ ? n - 1 : oddI ? 1 : oddJ ? n : 0;
+      for (const [fine, out] of pairs) {
+        for (let c = 0; c < 3; c++) {
+          out[idx * 3 + c] = (fine[(idx - step) * 3 + c] + fine[(idx + step) * 3 + c]) / 2;
         }
       }
     }
@@ -211,6 +208,8 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
   const allNrm: number[] = Array.from(normals);
   const allCol: number[] = Array.from(colors);
   const allCoarse: number[] = Array.from(coarse);
+  const allCoarseNrm: number[] = Array.from(coarseNrm);
+  const allCoarseCol: number[] = Array.from(coarseCol);
   for (const edge of edges) {
     const map = new Map<number, number>();
     for (const g of edge) {
@@ -223,6 +222,10 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
       allPos.push(dx * r, dy * r, dz * r);
       allNrm.push(normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2]);
       allCol.push(colors[g * 3], colors[g * 3 + 1], colors[g * 3 + 2]);
+      for (let c = 0; c < 3; c++) {
+        allCoarseNrm.push(coarseNrm[g * 3 + c]);
+        allCoarseCol.push(coarseCol[g * 3 + c]);
+      }
       // Skirt-Vertex folgt dem Morph seines Gitterpunkts mit gleichem Versatz.
       for (let c = 0; c < 3; c++) {
         allCoarse.push(coarse[g * 3 + c] + (allPos[newIdx * 3 + c] - positions[g * 3 + c]));
@@ -242,7 +245,11 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(allCol), 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(allNrm), 3));
   geometry.setAttribute('coarsePos', new THREE.BufferAttribute(new Float32Array(allCoarse), 3));
-  geometry.setAttribute('morphK', new THREE.BufferAttribute(new Float32Array(allPos.length / 3), 1));
+  geometry.setAttribute('coarseNormal', new THREE.BufferAttribute(new Float32Array(allCoarseNrm), 3));
+  geometry.setAttribute('coarseColor', new THREE.BufferAttribute(new Float32Array(allCoarseCol), 3));
+  // Kantenlänge für das Morph-Fenster im Shader; Wurzeln so groß, dass sie nie morphen.
+  const edgeM = k.depth === 0 ? 1e9 : patchEdgeM(k.depth, radius);
+  geometry.setAttribute('patchEdge', new THREE.BufferAttribute(new Float32Array(allPos.length / 3).fill(edgeM), 1));
   geometry.setIndex(indices);
   return geometry;
 }
@@ -269,6 +276,7 @@ export function buildPlanet(
     uMaskCenterLocal: { value: new THREE.Vector3() },
     uRadius: { value: planetRadius },
     uBlendRing: { value: 24 },
+    uCamLocal: { value: new THREE.Vector3() },
   };
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -283,11 +291,26 @@ export function buildPlanet(
     shader.uniforms.uMaskCenterLocal = maskUniforms.uMaskCenterLocal;
     shader.uniforms.uRadius = maskUniforms.uRadius;
     shader.uniforms.uBlendRing = maskUniforms.uBlendRing;
+    shader.uniforms.uCamLocal = maskUniforms.uCamLocal;
     shader.uniforms.uVoxelFade = fade.uVoxelFade;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenterLocal;\nuniform float uRadius;\nuniform float uBlendRing;\nuniform float uMaskRadius;\nattribute vec3 coarsePos;\nattribute float morphK;',
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenterLocal;\nuniform float uRadius;\nuniform float uBlendRing;\nuniform float uMaskRadius;\nuniform vec3 uCamLocal;\nattribute vec3 coarsePos;\nattribute vec3 coarseNormal;\nattribute vec3 coarseColor;\nattribute float patchEdge;',
+      )
+      // Geomorph pro Vertex (siehe lodSelection.vertexMorph): Nachbar-Patches rechnen
+      // am gemeinsamen Rand denselben Wert, die Ränder passen also exakt.
+      .replace(
+        '#include <color_vertex>',
+        '#include <color_vertex>\n' +
+          `float morphK = smoothstep(${MORPH_START.toFixed(2)}, ${MORPH_END.toFixed(2)}, distance(uCamLocal, normalize(position) * uRadius) / patchEdge);\n` +
+          'vColor.rgb = mix(color, coarseColor, morphK);',
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\n' +
+          'objectNormal = mix(normal, coarseNormal, smoothstep(' +
+          `${MORPH_START.toFixed(2)}, ${MORPH_END.toFixed(2)}, distance(uCamLocal, normalize(position) * uRadius) / patchEdge));`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -318,7 +341,7 @@ export function buildPlanet(
 
   // Patch-Cache: Meshes bleiben nach dem Verlassen der Auswahl erhalten, bis das
   // Budget sie verwirft. `visible` ist immer eine gültige Zerlegung der Kugel.
-  const cache = new Map<string, { key: PatchKey; mesh: THREE.Mesh; used: number; morph: number }>();
+  const cache = new Map<string, { key: PatchKey; mesh: THREE.Mesh; used: number }>();
   let visible = new Set<string>();
   let frame = 0;
 
@@ -326,16 +349,7 @@ export function buildPlanet(
     const mesh = new THREE.Mesh(buildPatchGeometry(k, terrain, planetRadius), material);
     mesh.visible = false;
     group.add(mesh);
-    cache.set(patchId(k), { key: k, mesh, used: frame, morph: 0 });
-  };
-
-  /** Setzt den Morph eines Patches; nur bei merklicher Änderung neu hochladen. */
-  const setMorph = (entry: { mesh: THREE.Mesh; morph: number }, m: number): void => {
-    if (Math.abs(m - entry.morph) < 0.002) return;
-    entry.morph = m;
-    const attr = entry.mesh.geometry.getAttribute('morphK') as THREE.BufferAttribute;
-    attr.array.fill(m);
-    attr.needsUpdate = true;
+    cache.set(patchId(k), { key: k, mesh, used: frame });
   };
 
   for (const k of rootPatches()) {
@@ -367,6 +381,7 @@ export function buildPlanet(
     },
     updateLod(camLocal) {
       frame++;
+      maskUniforms.uCamLocal.value.set(camLocal.x, camLocal.y, camLocal.z);
       const desired = selectPatches(camLocal, planetRadius);
       const deadline = performance.now() + LOD_BUILD_BUDGET_MS;
       let built = 0;
@@ -384,12 +399,6 @@ export function buildPlanet(
         }
         addPatch(k);
         built++;
-      }
-      // Morph für alle sichtbaren und gewünschten Patches aktualisieren (auch bei
-      // unvollständigem Aufbau, damit der laufende Übergang weiterläuft).
-      for (const k of desired) {
-        const e = cache.get(patchId(k));
-        if (e) setMorph(e, patchMorph(k, camLocal, planetRadius));
       }
       if (!complete) return;
 

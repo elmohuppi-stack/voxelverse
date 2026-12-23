@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   cellSizeM,
   MIN_CELL_M,
-  patchCenterDir,
   patchEdgeM,
   patchId,
-  patchMorph,
+  vertexMorph,
+  MORPH_START,
+  MORPH_END,
   patchUV,
   rootPatches,
   selectPatches,
-  SPLIT_FACTOR,
   type PatchKey,
 } from './lodSelection';
 
@@ -74,21 +74,16 @@ describe('selectPatches', () => {
   });
 });
 
-describe('patchMorph', () => {
+describe('vertexMorph', () => {
   it('Wurzeln morphen nie', () => {
-    const k = rootPatches()[2];
-    expect(patchMorph(k, { x: 0, y: 0, z: 0 }, R)).toBe(0);
+    expect(vertexMorph(1e6, 0, R)).toBe(0);
   });
 
-  it('ist bei der eigenen Teilungsdistanz 0 und bei 2T gleich 1', () => {
-    const k: PatchKey = { face: 4, depth: 3, i: 2, j: 5 };
-    const c = patchCenterDir(k);
-    const T = SPLIT_FACTOR * patchEdgeM(k.depth, R);
-    const at = (d: number) => ({ x: c.x * (R + d), y: c.y * (R + d), z: c.z * (R + d) });
-    expect(patchMorph(k, at(T), R)).toBeCloseTo(0, 9);
-    expect(patchMorph(k, at(2 * T), R)).toBeCloseTo(1, 9);
-    expect(patchMorph(k, at(1.5 * T), R)).toBeGreaterThan(0.2);
-    expect(patchMorph(k, at(1.5 * T), R)).toBeLessThan(0.8);
-    expect(patchMorph(k, at(10 * T), R)).toBe(1);
+  it('ist bis zum Fensteranfang 0, ab Fensterende 1, dazwischen weich', () => {
+    const e = patchEdgeM(3, R);
+    expect(vertexMorph(MORPH_START * e, 3, R)).toBeCloseTo(0, 9);
+    expect(vertexMorph(MORPH_END * e, 3, R)).toBeCloseTo(1, 9);
+    const mid = vertexMorph(((MORPH_START + MORPH_END) / 2) * e, 3, R);
+    expect(mid).toBeCloseTo(0.5, 9);
   });
 });
