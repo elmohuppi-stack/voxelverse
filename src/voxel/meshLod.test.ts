@@ -75,7 +75,7 @@ describe('exakte Randzuordnung für grobe Ebenen', () => {
 });
 
 describe('Skirts grober Ebenen', () => {
-  it('Randwände liegen unter der Oberkante und zeigen nach außen', () => {
+  it('Randwände liegen unter der Oberkante und reichen bis zur Unterkante', () => {
     const world = new VoxelWorld(R, createTerrain(1337, true));
     const g = world.grid;
     const withSkirts = buildChunkMeshData(world, g, 4, 3, 3, -1, 2);
