@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { FaceId, Vec3 } from '../core/coordinates';
-import { scale } from '../core/coordinates';
+import { scale, faceUVToDir } from '../core/coordinates';
 import { bandMargin, selectsCenter } from '../core/bandSelect';
 import {
   CHUNK,
@@ -78,6 +78,9 @@ export class ChunkManager {
   private empty = new Set<string>();
   private nextId = 1;
   private sortDirty = false;
+  /** Vorausschau-Punkt (Richtung · R) der letzten Sortierung. */
+  private sortLead: Vec3 | null = null;
+  private colPoint = new Map<string, Vec3>();
   private genSamples: number[] = [];
   private builtTimes: number[] = [];
   private surfaceCols: SurfaceColumn[] = [];
@@ -114,7 +117,11 @@ export class ChunkManager {
     backend.onBuilt((res) => this.inbox.push(res));
   }
 
-  update(playerPos: Vec3): void {
+  /**
+   * `leadPos`: wo der Spieler gleich sein wird (Generation-Horizont). Die Auswahl bleibt
+   * um den Spieler, aber Chunks am Vorausschau-Punkt werden bevorzugt gebaut.
+   */
+  update(playerPos: Vec3, leadPos?: Vec3): void {
     const c = cellAt(this.g, scale(playerPos, 1));
     const u = c.i + 0.5;
     const v = c.j + 0.5;
@@ -176,12 +183,22 @@ export class ChunkManager {
       this.queue.push({ coord: this.parseKey(key), key, dist });
       this.sortDirty = true;
     }
-    if (this.sortDirty) {
+    const lead = leadPos ? this.onSurface(leadPos) : null;
+    const moved = lead && this.sortLead
+      ? Math.hypot(lead.x - this.sortLead.x, lead.y - this.sortLead.y, lead.z - this.sortLead.z) > this.span / 2
+      : lead !== this.sortLead;
+    if (this.sortDirty || moved) {
+      this.sortLead = lead;
+      // Nah am Spieler oder nah am Vorausschau-Punkt zählt gleich viel.
+      const rank = new Map<string, number>();
+      for (const item of this.queue) {
+        rank.set(item.key, lead ? Math.min(item.dist, this.leadDistance(item.coord, lead)) : item.dist);
+      }
       // Bei gleicher Distanz: vertikale Nähe zum Spieler zuerst (Boden unter den Füßen).
       const pcz = Math.floor(c.k / this.span);
       this.queue.sort(
         (a, b) =>
-          a.dist - b.dist ||
+          rank.get(a.key)! - rank.get(b.key)! ||
           Math.abs(a.coord.cz - pcz) - Math.abs(b.coord.cz - pcz),
       );
       this.sortDirty = false;
@@ -335,6 +352,24 @@ export class ChunkManager {
       this.empty.delete(key);
       uploads++;
     }
+  }
+
+  private onSurface(p: Vec3): Vec3 {
+    return scale(p, this.g.radius / Math.hypot(p.x, p.y, p.z));
+  }
+
+  private leadDistance(c: ChunkCoord, lead: Vec3): number {
+    const ck = `${c.face}:${c.cx}:${c.cy}`;
+    let p = this.colPoint.get(ck);
+    if (!p) {
+      const half = this.g.half;
+      p = scale(
+        faceUVToDir(c.face, ((c.cx + 0.5) * this.span - half) / half, ((c.cy + 0.5) * this.span - half) / half),
+        this.g.radius,
+      );
+      this.colPoint.set(ck, p);
+    }
+    return Math.hypot(p.x - lead.x, p.y - lead.y, p.z - lead.z);
   }
 
   private parseKey(key: string): ChunkCoord {

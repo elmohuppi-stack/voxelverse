@@ -108,7 +108,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 - [x] Vorgefertigtes Schiff, Arcade-Flugsteuerung
 - [x] Landung und Start von der Oberfläche
 - [ ] Atmosphäreneffekte (Himmel, Licht, Nebel)
-- [ ] Streaming während des Anflugs: Generation-Horizont + Notbremse (Anflug verlangsamen statt ruckeln)
+- [ ] Streaming während des Anflugs: Generation-Horizont + Notbremse (Anflug verlangsamen statt ruckeln). **Stand 2026-12-23:** umgesetzt – im Flug werden Chunks am Vorausschau-Punkt (2 s, höchstens 150 m) bevorzugt gebaut; unter 160 m Höhe begrenzt die Notbremse das Tempo, solange weniger als 128 m lückenlos geladen sind (`world/approachBrake.ts`). Abnahme im schnellen Flug steht aus.
 - [x] Floating Origin aus S4 integriert *(2026-12-22: Start und Landung mit `?rebase=500`, ein Rebase ausgelöst, kein Bild über 33 ms)*
 
 **DoD:**
