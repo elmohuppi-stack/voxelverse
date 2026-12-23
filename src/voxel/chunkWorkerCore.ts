@@ -40,6 +40,7 @@ export class ChunkWorkerCore {
       req.coord.cx,
       req.coord.cy,
       req.coord.cz,
+      req.step ?? 1,
     );
     return {
       type: 'built',

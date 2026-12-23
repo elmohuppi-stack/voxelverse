@@ -68,41 +68,61 @@ export function buildChunkMeshData(
   cx: number,
   cy: number,
   cz: number,
+  /**
+   * Blockgröße in Metern (1, 2, 4, 8). Gröbere Ebenen (Voxel-LOD-Ring) spannen
+   * CHUNK·step Meter, nutzen Terrain ohne Edits (E7) und tasten die Oberfläche im
+   * Schritt ab. Bei 1 identisch zum bisherigen Verhalten.
+   */
+  step = 1,
 ): ChunkMeshData | null {
   const P = CHUNK + 2;
-  const i0 = cx * CHUNK;
-  const j0 = cy * CHUNK;
-  const k0 = cz * CHUNK;
+  const span = CHUNK * step;
+  const i0 = cx * span;
+  const j0 = cy * span;
+  const k0 = cz * span;
   const vol = new Uint8Array(P * P * P);
   const colOf = new Map<string, number>();
+  const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
   for (let li = 0; li < P; li++) {
-    const i = i0 - 1 + li;
+    const i = i0 + (li - 1) * step;
     for (let lj = 0; lj < P; lj++) {
-      const j = j0 - 1 + lj;
+      const j = j0 + (lj - 1) * step;
       // Rand-Chunks ragen bis zu CHUNK Zellen über die Face-Kante; gelesen werden
       // aber nur Nachbarn 1 Zelle hinter den inneren Zellen (also ≤ size). Säulen
       // weiter draußen würden sonst via normalizeCell auf dieselbe Randzelle
       // kollabieren und den Edit-Overlay-Index verfälschen.
-      if (i > g.size || j > g.size || i < -1 || j < -1) continue;
-      const n = world.normalizeCell(face, i, j);
+      if (i > g.size || j > g.size || i < -step || j < -step) continue;
+      // normalizeCell kennt nur einen Schritt über die Kante. Gröbere Ebenen liegen
+      // weiter draußen; dort klemmen wir auf die Randspalte (Einschränkung bis zum
+      // Naht-Schritt, siehe docs/spec/voxel-lod.md).
+      const inFace = i >= 0 && i < g.size && j >= 0 && j < g.size;
+      const n =
+        inFace || step === 1
+          ? world.normalizeCell(face, i, j)
+          : world.normalizeCell(face, clamp(i, 0, g.size - 1), clamp(j, 0, g.size - 1));
       const s = world.surfaceK(n.face, n.i, n.j);
       const base = (li * P + lj) * P;
       colOf.set(`${n.face}:${n.i}:${n.j}`, base);
       for (let lk = 0; lk < P; lk++) {
-        const k = k0 - 1 + lk;
+        // Grobe Blöcke werden über ihre oberste Zelle klassifiziert: der Block mit der
+        // Oberflächenzelle ist Gras, darüber Luft.
+        const k = k0 + (lk - 1) * step + (step - 1);
         vol[base + lk] = baseBlock(n.face, n.i, n.j, k, s);
       }
     }
   }
 
-  // Edits sparse anwenden; normalisierte Säulen-Keys matchen auch Nachbar-Face-Edits.
-  for (const [key, id] of world.edits) {
-    const sep = key.lastIndexOf(':');
-    const k = Number(key.slice(sep + 1));
-    if (k < k0 - 1 || k > k0 + CHUNK) continue;
-    const base = colOf.get(key.slice(0, sep));
-    if (base !== undefined) vol[base + (k - k0 + 1)] = id;
+  // Edits sparse anwenden (nur feine Ebene); normalisierte Säulen-Keys matchen auch
+  // Nachbar-Face-Edits.
+  if (step === 1) {
+    for (const [key, id] of world.edits) {
+      const sep = key.lastIndexOf(':');
+      const k = Number(key.slice(sep + 1));
+      if (k < k0 - 1 || k > k0 + CHUNK) continue;
+      const base = colOf.get(key.slice(0, sep));
+      if (base !== undefined) vol[base + (k - k0 + 1)] = id;
+    }
   }
 
   // Richtungsvektoren der Chunk-Eckpunkte einmal vorbereiten (Warp = dir * (R+k)).
@@ -111,7 +131,7 @@ export function buildChunkMeshData(
   const dirs: Vec3[] = new Array(W * W);
   for (let a = 0; a < W; a++) {
     for (let b = 0; b < W; b++) {
-      dirs[a * W + b] = faceUVToDir(face, (i0 + a - g.half) / g.half, (j0 + b - g.half) / g.half);
+      dirs[a * W + b] = faceUVToDir(face, (i0 + a * step - g.half) / g.half, (j0 + b * step - g.half) / g.half);
     }
   }
 
@@ -119,22 +139,22 @@ export function buildChunkMeshData(
   const colors: number[] = [];
   const uvs: number[] = [];
   for (let li = 1; li <= CHUNK; li++) {
-    const i = i0 - 1 + li;
+    const i = i0 + (li - 1) * step;
     // Rand-Chunks können über die Face-Kante hinausragen (size ist kein
     // Vielfaches von CHUNK); diese Zellen gehören zum Chunk der Nachbar-Face.
     if (i < 0 || i >= g.size) continue;
-    const a0 = i - i0;
+    const a0 = li - 1;
     for (let lj = 1; lj <= CHUNK; lj++) {
-      const j = j0 - 1 + lj;
+      const j = j0 + (lj - 1) * step;
       if (j < 0 || j >= g.size) continue;
-      const b0 = j - j0;
+      const b0 = lj - 1;
       const colBase = (li * P + lj) * P;
       for (let lk = 1; lk <= CHUNK; lk++) {
         const idx = colBase + lk;
         const id = vol[idx];
         if (id === AIR) continue;
-        const rad = g.radius + k0 - 1 + lk;
-        const k = k0 - 1 + lk;
+        const rad = g.radius + k0 + (lk - 1) * step;
+        const k = k0 + (lk - 1) * step;
         const jitter = blockJitter(face, i, j, k);
         for (let f = 0; f < 6; f++) {
           const { d, quad } = FACES[f];
@@ -144,7 +164,7 @@ export function buildChunkMeshData(
           for (const t of [0, 1, 2, 0, 2, 3]) {
             const [qx, qy, qz] = quad[t];
             const dv = dirs[(a0 + qx) * W + (b0 + qy)];
-            const r = rad + qz;
+            const r = rad + qz * step;
             positions.push(dv.x * r, dv.y * r, dv.z * r);
             colors.push(tint, tint, tint);
             // Seiten: v = radial (qz), damit das Gras-Band oben sitzt; oben/unten: v = qy.
