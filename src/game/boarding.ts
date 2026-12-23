@@ -23,3 +23,9 @@ export function boardPose(t: number): BoardPose {
     done: t >= BOARD_S,
   };
 }
+
+/** Aussteigen ist das Einsteigen rückwärts: `jump` läuft vom Sitz (1) zum Boden (0). */
+export function exitPose(t: number): BoardPose {
+  const p = boardPose(t);
+  return { ...p, jump: 1 - p.jump };
+}

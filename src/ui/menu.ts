@@ -58,7 +58,7 @@ const CONTROLS: [string, string, string][] = [
   ['Flug', 'W / S', 'Schub vor/zurück (Blickrichtung)'],
   ['Flug', 'A / D', 'Schub seitlich'],
   ['Flug', 'Space / Shift', 'Hoch / runter'],
-  ['Flug', 'L / B', 'Hier landen / zur Basis (Landepad)'],
+  ['Flug', 'L / B', 'Hier landen / zur Basis (Startpunkt)'],
   ['Flug', 'E', 'Aussteigen (tief genug)'],
   ['Allgemein', 'Klick ins Spiel', 'Maus fangen (Pointer-Lock)'],
   ['Allgemein', 'F3', 'Debug-HUD oben links ein/aus'],

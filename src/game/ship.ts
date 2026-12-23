@@ -7,7 +7,7 @@ import * as THREE from 'three';
  */
 export const BOARD_REACH_M = 9;
 /** Bis zu dieser Höhe über Grund kann man im Flug direkt aussteigen. */
-export const EXIT_MAX_ALT_M = 8;
+export const EXIT_MAX_ALT_M = 12;
 /** Abstand des Spielers neben dem Schiff nach dem Aussteigen. */
 export const EXIT_OFFSET_M = 6.5;
 

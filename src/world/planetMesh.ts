@@ -1,13 +1,27 @@
 import * as THREE from 'three';
-import { FACES, faceUVToDir, type FaceId } from '../core/coordinates';
+import { faceUVToDir, type Vec3 } from '../core/coordinates';
 import type { Terrain } from './terrain';
 import { DITHER_GLSL, type FadeUniforms } from './voxelFade';
 import { applyZoneOverlay, type ZoneUniforms } from './zoneOverlay';
+import {
+  cellSizeM,
+  patchId,
+  patchUV,
+  PATCH_CELLS,
+  rootPatches,
+  selectPatches,
+  type PatchKey,
+} from './lodSelection';
 
 const COLOR_LOW = new THREE.Color(0x4a7c3a);
 const COLOR_MID = new THREE.Color(0x6b6f5e);
 const COLOR_HIGH = new THREE.Color(0x8a8d90);
 const COLOR_SNOW = new THREE.Color(0xe8ecef);
+
+/** Frame-Budget für den Aufbau neuer Patches (ms). Mindestens ein Patch pro Frame. */
+const LOD_BUILD_BUDGET_MS = 6;
+/** Obergrenze gecachter Patch-Meshes; ältere, nicht sichtbare werden verworfen. */
+const LOD_CACHE_MAX = 700;
 
 // Deterministisches Fleckenmuster, damit Bewegung auf sonst einfarbigem Boden sichtbar wird.
 function groundJitter(x: number, y: number, z: number): number {
@@ -15,17 +29,21 @@ function groundJitter(x: number, y: number, z: number): number {
   return 0.9 + 0.2 * (s - Math.floor(s));
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
+const RIGHT = new THREE.Vector3(1, 0, 0);
+const TMP_A = new THREE.Vector3();
+const TMP_B = new THREE.Vector3();
+const TMP_C = new THREE.Vector3();
+const TMP_D = new THREE.Vector3();
+const TMP_E = new THREE.Vector3();
+
 /**
  * Analytische Normale aus dem Terrain-Gradienten (nur von dir abhängig).
- * computeVertexNormals wäre pro Face einseitig → sichtbare Lighting-Naht an
- * den 12 Cube-Sphere-Kanten.
+ * Wird nur am Patch-Rand gebraucht; im Inneren genügt die Gitter-Normale.
+ * computeVertexNormals wäre pro Patch einseitig → sichtbare Lighting-Naht an Patch-
+ * und Face-Grenzen.
  */
-function terrainNormal(
-  dir: { x: number; y: number; z: number },
-  terrain: Terrain,
-  radius: number,
-  out: THREE.Vector3,
-): void {
+function terrainNormal(dir: Vec3, terrain: Terrain, radius: number, out: THREE.Vector3): void {
   const d = TMP_E.set(dir.x, dir.y, dir.z);
   const ref = Math.abs(d.y) < 0.99 ? UP : RIGHT;
   const t1 = TMP_A.crossVectors(d, ref).normalize();
@@ -42,14 +60,6 @@ function terrainNormal(
     (2 * eps);
   out.copy(d).multiplyScalar(radius + h).addScaledVector(t1, -dh1).addScaledVector(t2, -dh2).normalize();
 }
-
-const UP = new THREE.Vector3(0, 1, 0);
-const RIGHT = new THREE.Vector3(1, 0, 0);
-const TMP_A = new THREE.Vector3();
-const TMP_B = new THREE.Vector3();
-const TMP_C = new THREE.Vector3();
-const TMP_D = new THREE.Vector3();
-const TMP_E = new THREE.Vector3();
 
 function heightColor(h: number, out: THREE.Color): void {
   if (h < 8) out.copy(COLOR_LOW).lerp(COLOR_MID, Math.max(0, h / 8) * 0.4);
@@ -71,18 +81,146 @@ export interface PlanetHandle {
     centerLocal?: { x: number; y: number; z: number },
     blendRing?: number,
   ): void;
+  /**
+   * LOD-Auswahl für die Kameraposition (planet-lokal). Baut fehlende Patches im
+   * Frame-Budget auf und wechselt erst, wenn die gewünschte Zerlegung vollständig ist.
+   */
+  updateLod(camLocal: Vec3): void;
+  /** Anzahl sichtbarer Patches (Debug-HUD). */
+  readonly visiblePatches: number;
 }
 
 /**
- * S1: Heightfield-Kugel aus 6 Cube-Sphere-Faces, verschoben durch dieselbe
- * Terrain-Funktion, die später die Voxel-Chunks speist (E3). Keine Voxel.
- * Im Voxel-Nahbereich wird die Kugel per Fragment-Discard maskiert (S3-Nachzug),
- * sonst scheinen Minen-Löcher auf das glatte Heightfield durch.
+ * Baut ein Patch-Mesh: (C+1)² Gitterpunkte über dem Face-UV-Rechteck, plus Skirts
+ * (nach unten gezogene Randstreifen). Die Skirts überdecken T-Junctions zwischen
+ * Patches unterschiedlicher Tiefe und an Face-Kanten (Spec §3).
+ */
+export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number): THREE.BufferGeometry {
+  const C = PATCH_CELLS;
+  const n = C + 1;
+  const { u0, v0, w } = patchUV(k);
+  const cell = cellSizeM(k.depth, radius);
+  const drop = 4 + 4 * cell;
+
+  const positions = new Float32Array(n * n * 3);
+  const colors = new Float32Array(n * n * 3);
+  const normals = new Float32Array(n * n * 3);
+  const dirs = new Float32Array(n * n * 3);
+  const color = new THREE.Color();
+  const nrm = new THREE.Vector3();
+
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const dir = faceUVToDir(k.face, u0 + w * (i / C), v0 + w * (j / C));
+      const h = terrain.heightAt(dir);
+      const r = radius + h;
+      const idx = j * n + i;
+      positions[idx * 3] = dir.x * r;
+      positions[idx * 3 + 1] = dir.y * r;
+      positions[idx * 3 + 2] = dir.z * r;
+      dirs[idx * 3] = dir.x;
+      dirs[idx * 3 + 1] = dir.y;
+      dirs[idx * 3 + 2] = dir.z;
+      heightColor(h, color);
+      color.multiplyScalar(groundJitter(dir.x * 40, dir.y * 40, dir.z * 40));
+      colors[idx * 3] = color.r;
+      colors[idx * 3 + 1] = color.g;
+      colors[idx * 3 + 2] = color.b;
+    }
+  }
+
+  // Normalen: im Inneren aus den Gitter-Nachbarn (kein Aufruf des Terrains), am Rand
+  // über den Terrain-Gradienten – so ist die Normale über Patch-Grenzen hinweg stetig.
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const idx = j * n + i;
+      if (i > 0 && i < C && j > 0 && j < C) {
+        const pe = (idx + 1) * 3;
+        const pw = (idx - 1) * 3;
+        const pn = (idx + n) * 3;
+        const ps = (idx - n) * 3;
+        const tu = TMP_A.set(positions[pe] - positions[pw], positions[pe + 1] - positions[pw + 1], positions[pe + 2] - positions[pw + 2]);
+        const tv = TMP_B.set(positions[pn] - positions[ps], positions[pn + 1] - positions[ps + 1], positions[pn + 2] - positions[ps + 2]);
+        nrm.crossVectors(tu, tv).normalize();
+        if (nrm.x * dirs[idx * 3] + nrm.y * dirs[idx * 3 + 1] + nrm.z * dirs[idx * 3 + 2] < 0) nrm.negate();
+      } else {
+        terrainNormal({ x: dirs[idx * 3], y: dirs[idx * 3 + 1], z: dirs[idx * 3 + 2] }, terrain, radius, nrm);
+      }
+      normals[idx * 3] = nrm.x;
+      normals[idx * 3 + 1] = nrm.y;
+      normals[idx * 3 + 2] = nrm.z;
+    }
+  }
+
+  const indices: number[] = [];
+  for (let j = 0; j < C; j++) {
+    for (let i = 0; i < C; i++) {
+      const a = j * n + i;
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  // Skirts: je Randkante ein Streifen, der radial nach innen gezogen wird.
+  const edges: number[][] = [];
+  const bottom: number[] = [];
+  const top: number[] = [];
+  const left: number[] = [];
+  const right: number[] = [];
+  for (let i = 0; i < n; i++) {
+    bottom.push(i);
+    top.push(C * n + i);
+  }
+  for (let j = 0; j < n; j++) {
+    left.push(j * n);
+    right.push(j * n + C);
+  }
+  edges.push(bottom, top, left, right);
+
+  const allPos: number[] = Array.from(positions);
+  const allNrm: number[] = Array.from(normals);
+  const allCol: number[] = Array.from(colors);
+  for (const edge of edges) {
+    const map = new Map<number, number>();
+    for (const g of edge) {
+      const newIdx = allPos.length / 3;
+      map.set(g, newIdx);
+      const dx = dirs[g * 3];
+      const dy = dirs[g * 3 + 1];
+      const dz = dirs[g * 3 + 2];
+      const r = radius + terrain.heightAt({ x: dx, y: dy, z: dz }) - drop;
+      allPos.push(dx * r, dy * r, dz * r);
+      allNrm.push(normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2]);
+      allCol.push(colors[g * 3], colors[g * 3 + 1], colors[g * 3 + 2]);
+    }
+    for (let e = 0; e < edge.length - 1; e++) {
+      const a = edge[e];
+      const b = edge[e + 1];
+      const a2 = map.get(a)!;
+      const b2 = map.get(b)!;
+      indices.push(a, b, b2, a, b2, a2);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(allPos), 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(allCol), 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(allNrm), 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+
+/**
+ * Heightfield-Planet als Quadtree-LOD (Spec §3). Patches werden aus derselben
+ * Terrain-Funktion wie die Voxel gesampelt (E3/E4); der Voxel-Nahbereich wird per
+ * Shader-Maske ausgeblendet (S3-Nachzug).
  */
 export function buildPlanet(
   terrain: Terrain,
   planetRadius: number,
-  segments: number,
   zone?: ZoneUniforms,
   /** Anteil der Voxel im Nahbereich (voxelFade); ohne Angabe maskiert die Kugel voll. */
   fade: FadeUniforms = { uVoxelFade: { value: 1 } },
@@ -101,6 +239,8 @@ export function buildPlanet(
     vertexColors: true,
     roughness: 1,
     metalness: 0,
+    // Skirts und Patch-Rückseiten: Winkel-Reihenfolge nicht erzwingen.
+    side: THREE.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMaskCenter = maskUniforms.uMaskCenter;
@@ -138,56 +278,38 @@ export function buildPlanet(
       );
   };
   if (zone) applyZoneOverlay(material, zone);
-  const color = new THREE.Color();
 
-  for (const faceId of Object.keys(FACES).map(Number) as FaceId[]) {
-    const n = segments + 1;
-    const positions = new Float32Array(n * n * 3);
-    const colors = new Float32Array(n * n * 3);
-    const normals = new Float32Array(n * n * 3);
-    const indices: number[] = [];
-    const nrm = new THREE.Vector3();
+  // Patch-Cache: Meshes bleiben nach dem Verlassen der Auswahl erhalten, bis das
+  // Budget sie verwirft. `visible` ist immer eine gültige Zerlegung der Kugel.
+  const cache = new Map<string, { mesh: THREE.Mesh; used: number }>();
+  let visible = new Set<string>();
+  let frame = 0;
 
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const u = (i / segments) * 2 - 1;
-        const v = (j / segments) * 2 - 1;
-        const dir = faceUVToDir(faceId, u, v);
-        const h = terrain.heightAt(dir);
-        const r = planetRadius + h;
-        const idx = j * n + i;
-        positions[idx * 3] = dir.x * r;
-        positions[idx * 3 + 1] = dir.y * r;
-        positions[idx * 3 + 2] = dir.z * r;
-        heightColor(h, color);
-        color.multiplyScalar(groundJitter(dir.x * 40, dir.y * 40, dir.z * 40));
-        colors[idx * 3] = color.r;
-        colors[idx * 3 + 1] = color.g;
-        colors[idx * 3 + 2] = color.b;
-        terrainNormal(dir, terrain, planetRadius, nrm);
-        normals[idx * 3] = nrm.x;
-        normals[idx * 3 + 1] = nrm.y;
-        normals[idx * 3 + 2] = nrm.z;
-      }
-    }
+  const addPatch = (k: PatchKey): void => {
+    const mesh = new THREE.Mesh(buildPatchGeometry(k, terrain, planetRadius), material);
+    mesh.visible = false;
+    group.add(mesh);
+    cache.set(patchId(k), { mesh, used: frame });
+  };
 
-    for (let j = 0; j < segments; j++) {
-      for (let i = 0; i < segments; i++) {
-        const a = j * n + i;
-        const b = a + 1;
-        const c = a + n;
-        const d = c + 1;
-        indices.push(a, b, c, b, d, c);
-      }
-    }
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    geometry.setIndex(indices);
-    group.add(new THREE.Mesh(geometry, material));
+  for (const k of rootPatches()) {
+    addPatch(k);
+    visible.add(patchId(k));
+    cache.get(patchId(k))!.mesh.visible = true;
   }
+
+  const evict = (keep: Set<string>): void => {
+    if (cache.size <= LOD_CACHE_MAX) return;
+    const candidates = [...cache.entries()]
+      .filter(([id]) => !keep.has(id) && !visible.has(id))
+      .sort((a, b) => a[1].used - b[1].used);
+    for (const [id, entry] of candidates) {
+      if (cache.size <= LOD_CACHE_MAX) break;
+      group.remove(entry.mesh);
+      entry.mesh.geometry.dispose();
+      cache.delete(id);
+    }
+  };
 
   return {
     group,
@@ -196,6 +318,43 @@ export function buildPlanet(
       maskUniforms.uMaskRadius.value = radius;
       if (blendRing !== undefined) maskUniforms.uBlendRing.value = blendRing;
       if (centerLocal) maskUniforms.uMaskCenterLocal.value.set(centerLocal.x, centerLocal.y, centerLocal.z);
+    },
+    updateLod(camLocal) {
+      frame++;
+      const desired = selectPatches(camLocal, planetRadius);
+      const deadline = performance.now() + LOD_BUILD_BUDGET_MS;
+      let built = 0;
+      let complete = true;
+      for (const k of desired) {
+        const id = patchId(k);
+        const entry = cache.get(id);
+        if (entry) {
+          entry.used = frame;
+          continue;
+        }
+        if (built > 0 && performance.now() >= deadline) {
+          complete = false;
+          continue;
+        }
+        addPatch(k);
+        built++;
+      }
+      if (!complete) return;
+
+      // Alle gewünschten Patches stehen bereit → atomar umschalten.
+      const next = new Set(desired.map(patchId));
+      for (const id of visible) {
+        if (!next.has(id)) {
+          const e = cache.get(id);
+          if (e) e.mesh.visible = false;
+        }
+      }
+      for (const id of next) cache.get(id)!.mesh.visible = true;
+      visible = next;
+      evict(next);
+    },
+    get visiblePatches() {
+      return visible.size;
     },
   };
 }

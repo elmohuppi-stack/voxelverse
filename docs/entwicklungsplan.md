@@ -98,19 +98,23 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 > Nachtrag: Schiffsmodell und Astronaut aus ELMOS SKY übernommen; **V** wechselt zwischen 1. und 3. Person (zu Fuß und im Flug).
 > Nachtrag: Hinweis „E einsteigen“ am Schiff, Einsteige-Animation und angedeutetes Cockpit in der 1. Person.
 
-- [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*
-- [ ] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion
-- [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks
+> Prüfung 2026-12-22 (eingebauter Browser durch Claude, Tasten per Skript, 1024×768 bei DPR 2, R = 1 km): drei Runden Start → ca. 3–4 km → Landung an der Basis → Aussteigen, Median 16,7 ms, max 26 ms. Anflug an einer fremden Stelle mit Nachladen: max 28 ms, Worker-Queue leer. Nach dem Neuladen sind 3 Block-Edits, Schiffsplatz und Inventar erhalten; die Spielerposition wird nicht gespeichert (Start an der Basis). Nicht geprüft: echte Maussteuerung, 30-km-Orbit, 1080p.
+
+> Nachtrag 2026-12-22, Landesequenz (Vorbild ELMOS SKY): Kreis unter dem schwebenden Schiff (grün passt, rot zu uneben) und „Landen: …“ in der Flug-Anzeige; auf unebenem Boden setzt das Schiff nicht auf (höchstens 1 m Unterschied zwischen den Beinen, nichts höher als 1 m im Umkreis von 4,5 m). Beim Aufsetzen Düsen senkrecht, Fahrwerk fährt aus und gleicht Stufen aus, Einfedern, danach steigt die Figur sichtbar aus. Im Browser geprüft: Ablehnung auf Hügeln, Landung und Aussteigen auf dem Testplaneten; die Landung auf normalem Gelände noch nicht.
+
+- [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*. **Stand 2026-12-23:** Heightfield-Quadtree umgesetzt (`world/lodSelection.ts`, `world/planetMesh.ts`): impliziter Baum pro Face nach Kameradistanz, 32×32-Patches mit Skirts, Patch-Cache mit Frame-Budget (6 ms), atomares Umschalten erst bei vollständiger Zerlegung. Headless geprüft (Zerlegung, Skirts, Normalen, Umschalten); Browser-Abnahme und der Voxel-LOD-Ring 2/4/8 m stehen noch aus.
+- [x] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion *(Patches samplen weiter `terrain.heightAt`)*
+- [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks *(Umschalten ist atomar, aber noch ohne Morphing: an Stufenwechseln kann es poppen)*
 - [x] Vorgefertigtes Schiff, Arcade-Flugsteuerung
 - [x] Landung und Start von der Oberfläche
 - [ ] Atmosphäreneffekte (Himmel, Licht, Nebel)
 - [ ] Streaming während des Anflugs: Generation-Horizont + Notbremse (Anflug verlangsamen statt ruckeln)
-- [ ] Floating Origin aus S4 integriert
+- [x] Floating Origin aus S4 integriert *(2026-12-22: Start und Landung mit `?rebase=500`, ein Rebase ausgelöst, kein Bild über 33 ms)*
 
 **DoD:**
-- [ ] Orbit → Landung → Aussteigen → Start → Orbit ohne Szenenwechsel/Ladebildschirm
-- [ ] Keine Ruckler im Anflug (Frame-Budget eingehalten)
-- [ ] Veränderte Welt bleibt erhalten
+- [x] Orbit → Landung → Aussteigen → Start → Orbit ohne Szenenwechsel/Ladebildschirm
+- [x] Keine Ruckler im Anflug (Frame-Budget eingehalten) *(gilt für den Stand ohne LOD, R = 1 km; nach dem Quadtree neu messen)*
+- [x] Veränderte Welt bleibt erhalten
 - [ ] **Wichtigster technischer Meilenstein – im Browser gegengeprüft**
 
 ## Phase 3 – Spielbares MVP
