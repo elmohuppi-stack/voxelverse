@@ -6,7 +6,7 @@ import { applyBandHole, createBandHoleCenter } from './world/bandHole';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
-import { buildSky } from './world/sky';
+import { buildSky, spaceFactor } from './world/sky';
 import { applyVoxelFade, voxelFade } from './world/voxelFade';
 import { buildLandmarks } from './world/landmarks';
 import { parsePreset } from './world/presets';
@@ -1388,7 +1388,9 @@ renderer.setAnimationLoop(() => {
   sky.mesh.position.copy(camera.position);
   const upDir = camera.position.clone().sub(worldRoot.position).normalize();
   sky.setUp(upDir.x, upDir.y, upDir.z);
-  const fogScale = 1 + alt / 50;
+  sky.setAltitude(alt, radius);
+  // Mit der Atmosphäre verschwindet auch der Dunst.
+  const fogScale = (1 + alt / 50) / Math.max(1e-6, 1 - spaceFactor(alt));
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
   fog.far = params.has('nofog') ? 1e9 + 1 : fogFarBaseM(RINGS_ACTIVE) * fogScale;
 
