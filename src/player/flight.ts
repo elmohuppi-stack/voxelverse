@@ -79,6 +79,18 @@ export class Flight {
     initEast(this.position, this.east);
   }
 
+  /** Blick auf einen planet-lokalen Punkt richten (Gier und Nick setzen). Debug-Hilfe. */
+  lookAt(target: THREE.Vector3): void {
+    this.basis();
+    const v = new THREE.Vector3().copy(target).sub(this.position);
+    const vUp = v.dot(this.up);
+    const vh = v.clone().addScaledVector(this.up, -vUp);
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.asin(vUp / v.length())));
+    // forward = north um up gedreht um yaw: cos·north + sin·(up × north).
+    const side = new THREE.Vector3().crossVectors(this.up, this.north);
+    this.yaw = Math.atan2(vh.dot(side), vh.dot(this.north));
+  }
+
   takeoff(feetPos: THREE.Vector3, yaw: number, pitch: number): void {
     this.up.copy(feetPos).normalize();
     this.position.copy(feetPos).addScaledVector(this.up, EYE_HEIGHT);

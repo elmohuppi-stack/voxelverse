@@ -369,6 +369,16 @@ let mode: 'walk' | 'flight' = 'walk';
 if (params.has('orbit')) {
   flight.startInOrbit(spawnDir, orbitAlt, walker.yaw);
   mode = 'flight';
+  // Debug: ?orbit=H&ringborder=M setzt den Blick auf den Bodenpunkt M Meter Bogen
+  // vom Spawn, damit eine Bandgrenze (232/320/500 m) ins Bild kommt.
+  const border = Number(params.get('ringborder'));
+  if (params.has('ringborder') && border > 0) {
+    const axis = Math.abs(spawnDirN.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    const tangent = new THREE.Vector3().crossVectors(spawnDirN, axis).normalize();
+    const th = border / radius;
+    const dirT = spawnDirN.clone().multiplyScalar(Math.cos(th)).addScaledVector(tangent, Math.sin(th));
+    flight.lookAt(dirT.clone().multiplyScalar(world.groundRadiusAt(dirT)));
+  }
 }
 hint.textContent = mode === 'walk' ? HINT_WALK : HINT_FLIGHT;
 shipMesh.visible = mode === 'walk' || thirdPerson;
