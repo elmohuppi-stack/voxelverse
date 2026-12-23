@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
 import { maskRadii } from './core/maskMetric';
-import { RINGS_ACTIVE, RING_BANDS, fogFarBaseM, maskCoverageM } from './world/lodRings';
+import { RINGS_ACTIVE, RING_BANDS, bandHoleRanges, fogFarBaseM, maskCoverageM } from './world/lodRings';
+import { applyBandHole, createBandHoleCenter } from './world/bandHole';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
@@ -55,7 +56,7 @@ const BLEND_RING_M = 24;
 // S4: ?orbit=1 startet im Orbit (30 km), ?orbit=5000 mit eigener Höhe;
 // ?rebase=… überschreibt die Rebase-Schwelle (Spec-Richtwert 10 km, messen).
 const orbitParam = params.get('orbit');
-const orbitAlt = orbitParam !== null && Number(orbitParam) >= 100 ? Number(orbitParam) : 30000;
+const orbitAlt = orbitParam !== null && Number(orbitParam) >= 10 ? Number(orbitParam) : 30000;
 const rebaseThreshold = Math.max(100, Number(params.get('rebase')) || REBASE_THRESHOLD_M);
 // Startpunkt für die Welt-Auswahl im ESC-Menü (Oberfläche / Orbit / Würfelkante).
 const spawn: SpawnId = params.has('orbit') ? 'orbit' : params.has('edge') ? 'edge' : 'surface';
@@ -243,14 +244,39 @@ const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMat
 // Voxel-LOD-Ring (2/4/8 m): je Band ein eigener Manager mit eigenem Backend, weil
 // ein Backend nur einen Rückruf hält. Worker-Pool klein, da die Ringe weniger Arbeit je Chunk haben.
 const RING_DEBUG_COLORS = [0xff2030, 0x20e040, 0x2060ff];
+// Harte Bandgrenzen: Fein-Band endet an seiner Außenkante, jeder Ring zeichnet nur
+// zwischen seinen Grenzen. Ein Mittelpunkt für alle Materialien, pro Frame gesetzt.
+const holeCenter = createBandHoleCenter();
+const holeRanges = bandHoleRanges(radius);
+applyBandHole(blockMaterial, holeCenter, {
+  inner: { value: holeRanges.fine.inner },
+  outer: { value: holeRanges.fine.outer },
+});
+const ringMaterials: THREE.Material[] = [];
 const ringManagers = RING_BANDS.map((band, i) => {
   const ringBackend = params.has('sync') || typeof Worker === 'undefined'
     ? new SyncBackend(seed, radius, preset.flat)
     : new WorkerBackend(seed, radius, preset.flat, 1);
-  // Debug ?ringdebug: Ringbänder in Einfarbig statt Terrain, damit Bandgrenzen sichtbar sind.
-  const ringMaterial = params.has('ringdebug')
-    ? new THREE.MeshBasicMaterial({ color: RING_DEBUG_COLORS[i % RING_DEBUG_COLORS.length] })
-    : blockMaterial;
+  // Eigenes Material je Ring (Zone, Fade, Grenzen); Debug ?ringdebug: einfarbig.
+  let ringMaterial: THREE.Material;
+  if (params.has('ringdebug')) {
+    ringMaterial = new THREE.MeshBasicMaterial({ color: RING_DEBUG_COLORS[i % RING_DEBUG_COLORS.length] });
+  } else {
+    const std = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      metalness: 0,
+      map: blockMaterial.map,
+    });
+    applyZoneOverlay(std, zone);
+    applyVoxelFade(std, fade);
+    ringMaterial = std;
+  }
+  applyBandHole(ringMaterial, holeCenter, {
+    inner: { value: holeRanges.bands[i].inner },
+    outer: { value: holeRanges.bands[i].outer },
+  });
+  ringMaterials.push(ringMaterial);
   return new ChunkManager(world, world.grid, worldRoot, ringBackend, ringMaterial, {
     step: band.step,
     innerM: band.innerM,
@@ -409,6 +435,7 @@ const KEY_HELP: [string, string][] = [
   ['R', 'Schiff rufen'],
   ['V', '1. / 3. Person'],
   ['M / F3 / F4', 'Ton / Debug / Markierung'],
+  ['O', 'Erste Schritte ein-/ausblenden'],
   ['Esc / H', 'Menü / diese Hilfe'],
 ];
 {
@@ -564,6 +591,13 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyH') {
     keysEl.style.display = keysEl.style.display === 'none' ? 'block' : 'none';
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyO') {
+    onboardHidden = !onboardHidden;
+    localStorage.setItem(ONBOARD_HIDDEN_KEY, onboardHidden ? '1' : '0');
+    renderOnboarding();
     e.preventDefault();
     return;
   }
@@ -1207,6 +1241,9 @@ let lastFrameT = performance.now();
 // Onboarding-Checkliste (unten links, verschwindet nach Abschluss).
 let onboardEl: HTMLElement | null = null;
 let onboardHideTimer = 0;
+// O blendet die Checkliste aus; die Wahl bleibt gespeichert.
+const ONBOARD_HIDDEN_KEY = 'voxelverse.onboardingHidden';
+let onboardHidden = localStorage.getItem(ONBOARD_HIDDEN_KEY) === '1';
 function renderOnboarding(): void {
   if (!onboardEl) {
     onboardEl = document.createElement('div');
@@ -1223,7 +1260,7 @@ function renderOnboarding(): void {
     items
       .map((i) => `<div style="opacity:${i.done ? 0.5 : 1}">${i.done ? '☑' : '☐'} ${i.text}</div>`)
       .join('');
-  onboardEl.style.display = 'block';
+  onboardEl.style.display = onboardHidden ? 'none' : 'block';
   if (onboarding.complete) {
     clearTimeout(onboardHideTimer);
     onboardHideTimer = window.setTimeout(() => {
@@ -1297,11 +1334,14 @@ renderer.setAnimationLoop(() => {
   fade.uVoxelFade.value = voxelFade(alt);
   // Ganz ausgeblendet: Zeichenaufrufe sparen (neu geladene Chunks verwirft der Shader).
   blockMaterial.visible = fade.uVoxelFade.value > 0;
+  // Ringe folgen der Voxel-Höhenfade (L7); der Debug-Modus bleibt immer sichtbar.
+  for (const m of ringMaterials) m.visible = params.has('ringdebug') || blockMaterial.visible;
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
   // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
   const dir = active.position.clone().normalize();
   const groundPoint = dir.multiplyScalar(world.groundRadiusAt(dir));
   const maskCenter = frame.toRender(groundPoint);
+  holeCenter.value.copy(maskCenter);
   // Maske = lückenlose Voxel-Abdeckung, aber in der Metrik des Shaders:
   // coveredRadius ist Planar-Maß der Face-Grid-Ebene, planetMesh vergleicht
   // Sehnenlänge zum Bodenpunkt. Unumgerechnet frisst die Maske auf kleinen

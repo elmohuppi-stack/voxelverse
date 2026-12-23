@@ -7,6 +7,7 @@
  */
 import { CHUNK } from '../voxel/faceGrid';
 import { FINE_OUTER_M } from '../voxel/manager';
+import { arcToChordM } from '../core/maskMetric';
 
 export interface RingBand {
   /** Blockgröße in Metern (Schrittweite des Mesh-Gitters). */
@@ -63,4 +64,20 @@ export function maskCoverageM(fineCoveredM: number, ringsActive: boolean): numbe
 /** Fog-Ende (Basiswert vor Höhenskalierung). */
 export function fogFarBaseM(ringsActive: boolean): number {
   return ringsActive ? FOG_FAR_RING_M : FOG_FAR_NO_RING_M;
+}
+
+/**
+ * Harte Grenzen je Material als Sehne (Render-Metrik des Shaders). Fein-Band:
+ * 0 bis FINE_OUTER_M; Ring k: innerM bis outerM. Gleiche Umrechnung für alle
+ * Bänder, damit Auswahl und Discard an derselben Stelle schneiden.
+ */
+export function bandHoleRanges(planetRadius: number): {
+  fine: { inner: number; outer: number };
+  bands: { inner: number; outer: number }[];
+} {
+  const chord = (arc: number) => arcToChordM(arc, planetRadius);
+  return {
+    fine: { inner: 0, outer: chord(FINE_OUTER_M) },
+    bands: RING_BANDS.map((b) => ({ inner: chord(b.innerM), outer: chord(b.outerM) })),
+  };
 }

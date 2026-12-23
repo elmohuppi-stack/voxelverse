@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FaceId, Vec3 } from '../core/coordinates';
 import { scale } from '../core/coordinates';
+import { bandMargin, selectsCenter } from '../core/bandSelect';
 import {
   CHUNK,
   DEPTH,
@@ -120,7 +121,8 @@ export class ChunkManager {
     // Planar-Abstand des Spielers vom Face-Mittelpunkt (Meter) – nötig, um die
     // Planar-Abdeckung in Bogen-/Sehnenmaß für die Heightfield-Maske umzurechnen.
     this.playerRho = Math.hypot(u - this.g.half, v - this.g.half);
-    const reach = this.outerM;
+    // Auswahl reicht eine halbe Chunk-Diagonale über die Außenkante; der Shader schneidet hart.
+    const reach = this.outerM + bandMargin(this.span);
     this.reach = reach;
 
     this.wanted = new Set<string>();
@@ -371,7 +373,7 @@ export class ChunkManager {
 
   /** Chunk-Säule (cx, cy) mit vertikalem Bereich aus der Terrainhöhe der Säule. */
   private addColumn(face: FaceId, cx: number, cy: number, dist: number): void {
-    if (dist < this.innerM) return;
+    if (!selectsCenter(dist, this.innerM, this.outerM, this.span)) return;
     const { sMin, sMax } = this.columnRange(face, cx, cy);
     const czMin = Math.floor((sMin - DEPTH - SURFACE_MARGIN) / this.span);
     const czMax = Math.floor((sMax + BUILD_HEADROOM + SURFACE_MARGIN) / this.span);
