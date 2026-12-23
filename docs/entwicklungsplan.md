@@ -104,7 +104,7 @@ Regel: Eine Phase gilt erst als abgeschlossen, wenn **alle** DoD-Boxen abgehakt 
 
 - [ ] Cube-Sphere + Quadtree + Terrain aus S2 ausgebaut (impliziter Baum, Skirts) inkl. vollem LOD-Ring (2/4/8 m) *(aus Phase 1 verschoben, E20)*. **Stand 2026-12-23:** Heightfield-Quadtree umgesetzt (`world/lodSelection.ts`, `world/planetMesh.ts`): impliziter Baum pro Face nach Kameradistanz, 32×32-Patches mit Skirts, Patch-Cache mit Frame-Budget (6 ms), atomares Umschalten erst bei vollständiger Zerlegung. Headless geprüft (Zerlegung, Skirts, Normalen, Umschalten); Browser-Abnahme und der Voxel-LOD-Ring 2/4/8 m stehen noch aus.
 - [x] Heightfield-/Smooth-Darstellung aus derselben Sampling-Funktion *(Patches samplen weiter `terrain.heightAt`)*
-- [ ] Dynamischer LOD-Wechsel ohne Pops/Cracks *(Umschalten ist atomar, aber noch ohne Morphing: an Stufenwechseln kann es poppen)*
+- [x] Dynamischer LOD-Wechsel ohne Pops/Cracks *(2026-12-23: Geomorph (CDLOD-Stil) + Skirts. Pop-Metrik `popMetric.test.ts` über einen Abstieg 2000 → 2 m: größter Restsprung 0,29 px bei 1080p, konservativ gerechnet; Schwelle < 1 px. Browser-Sichtprüfung beim Anflug steht noch aus)*
 - [x] Vorgefertigtes Schiff, Arcade-Flugsteuerung
 - [x] Landung und Start von der Oberfläche
 - [ ] Atmosphäreneffekte (Himmel, Licht, Nebel)
