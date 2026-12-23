@@ -51,6 +51,29 @@ export function patchCenterDir(k: PatchKey): Vec3 {
   return faceUVToDir(k.face, u0 + w / 2, v0 + w / 2);
 }
 
+/** Abstand der Kamera zum Mittelpunkt eines Patches (Kugeloberfläche, planet-lokal). */
+export function patchDistance(k: PatchKey, cam: Vec3, radius: number): number {
+  const c = patchCenterDir(k);
+  const dx = cam.x - c.x * radius;
+  const dy = cam.y - c.y * radius;
+  const dz = cam.z - c.z * radius;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/**
+ * Morph-Faktor 0…1 (CDLOD-Stil): 0 = eigenes feines Gitter, 1 = grobes Gitter der
+ * Elternstufe. Der Übergang liegt zwischen der eigenen Teilungsdistanz T und 2T.
+ * Beim Teilen (Distanz = T) ist der Patch bei 0 und seine Kinder starten bei 1 – dort
+ * stimmen die Gitter überein, der Wechsel ist also ohne Sprung. Wurzeln (Tiefe 0)
+ * haben keine Elternstufe und morphen nie.
+ */
+export function patchMorph(k: PatchKey, cam: Vec3, radius: number): number {
+  if (k.depth === 0) return 0;
+  const t = SPLIT_FACTOR * patchEdgeM(k.depth, radius);
+  const x = Math.min(1, Math.max(0, (patchDistance(k, cam, radius) - t) / t));
+  return x * x * (3 - 2 * x);
+}
+
 /**
  * Wählt die sichtbaren Patches (Blätter des Quadtrees) für eine Kameraposition.
  * `cam` liegt planet-lokal (Mittelpunkt = Ursprung). Die Blätter bilden immer eine
@@ -60,11 +83,7 @@ export function selectPatches(cam: Vec3, radius: number): PatchKey[] {
   const out: PatchKey[] = [];
   const visit = (k: PatchKey): void => {
     const edge = patchEdgeM(k.depth, radius);
-    const c = patchCenterDir(k);
-    const dx = cam.x - c.x * radius;
-    const dy = cam.y - c.y * radius;
-    const dz = cam.z - c.z * radius;
-    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const dist = patchDistance(k, cam, radius);
     const canSplit = k.depth < MAX_DEPTH && cellSizeM(k.depth + 1, radius) >= MIN_CELL_M;
     if (canSplit && dist < SPLIT_FACTOR * edge) {
       const d = k.depth + 1;
