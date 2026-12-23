@@ -6,8 +6,6 @@ import {
   RING_OUTER_M,
   fogFarBaseM,
   maskCoverageM,
-  ringCoveredM,
-  ringFadeAt,
 } from './lodRings';
 import { maskRadii, coverageArcM } from '../core/maskMetric';
 import { FINE_OUTER_M } from '../voxel/manager';
@@ -22,29 +20,32 @@ describe('Ring-Bänder', () => {
     }
     expect(RING_OUTER_M).toBe(800);
   });
-
-  it('Abdeckung liegt innerhalb des äußeren Bandes und jenseits seines Anfangs', () => {
-    const covered = ringCoveredM();
-    expect(covered).toBeLessThan(RING_OUTER_M);
-    expect(covered).toBeGreaterThan(RING_BANDS[2].innerM);
-  });
 });
 
+/** Abdeckung eines vollständig geladenen Rings entspricht seinem Außenrand. */
+const FULL = RING_BANDS.map((b) => b.outerM);
+
 describe('Maske', () => {
-  it('ohne Ring bleibt die Feinabdeckung unverändert', () => {
-    expect(maskCoverageM(232, false)).toBe(232);
+  it('ohne Ringe bleibt die Feinabdeckung unverändert', () => {
+    expect(maskCoverageM(232, [])).toBe(232);
   });
 
-  it('mit Ring nimmt sie die größere Abdeckung (nie kleiner als der Ring)', () => {
-    expect(maskCoverageM(232, true)).toBe(ringCoveredM());
-    expect(maskCoverageM(900, true)).toBe(900);
+  it('geladene Ringe erweitern die Abdeckung bis zum äußeren Rand', () => {
+    expect(maskCoverageM(FINE_OUTER_M, FULL)).toBe(RING_OUTER_M);
+  });
+
+  it('nicht geladene Ringe und Lücken darunter bleiben unmaskiert (kein Loch)', () => {
+    // Feine Ebene streamt noch: fertige Ringe außen zählen nicht.
+    expect(maskCoverageM(100, FULL)).toBe(100);
+    // Ring 1 halb geladen: Abdeckung endet dort, Ring 2 und 3 zählen nicht.
+    expect(maskCoverageM(FINE_OUTER_M, [260, FULL[1], FULL[2]])).toBe(260);
+    expect(maskCoverageM(FINE_OUTER_M, [0, 0, 0])).toBe(FINE_OUTER_M);
   });
 
   it('Maskenbogen folgt der Abdeckung ohne Übergriff', () => {
     const R = 30000;
-    const cov = ringCoveredM();
-    const { arcM, maskChordM } = maskRadii(R, 0, cov, 24);
-    expect(arcM).toBeCloseTo(coverageArcM(0, cov, R), 6);
+    const { arcM, maskChordM } = maskRadii(R, 0, RING_OUTER_M, 24);
+    expect(arcM).toBeCloseTo(coverageArcM(0, RING_OUTER_M, R), 6);
     expect(maskChordM).toBeGreaterThan(0);
   });
 });
@@ -57,21 +58,6 @@ describe('Fog', () => {
   });
 
   it('Fog-Ende liegt nie vor der Maskenabdeckung', () => {
-    expect(fogFarBaseM(true)).toBeGreaterThanOrEqual(ringCoveredM());
-  });
-});
-
-describe('Ring-Fade', () => {
-  it('voll bis 400 m, weg ab 1000 m, monoton dazwischen', () => {
-    expect(ringFadeAt(0)).toBe(1);
-    expect(ringFadeAt(400)).toBe(1);
-    expect(ringFadeAt(1000)).toBe(0);
-    expect(ringFadeAt(2000)).toBe(0);
-    let prev = 1;
-    for (let h = 400; h <= 1000; h += 20) {
-      const f = ringFadeAt(h);
-      expect(f).toBeLessThanOrEqual(prev + 1e-12);
-      prev = f;
-    }
+    expect(fogFarBaseM(true)).toBeGreaterThanOrEqual(RING_OUTER_M);
   });
 });

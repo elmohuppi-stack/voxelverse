@@ -234,7 +234,7 @@ export function buildChunkMeshData(
           for (const p of order) {
             positions.push(p.x, p.y, p.z);
             colors.push(SHADE[1], SHADE[1], SHADE[1]);
-            uvs.push((TILE_STONE + 0.5) / ATLAS_TILES, 0.5);
+            uvs.push((TILE_GRASS_TOP + 0.5) / ATLAS_TILES, 0.5);
           }
         }
       }
