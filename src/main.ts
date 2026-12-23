@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
 import { maskRadii } from './core/maskMetric';
-import { RINGS_ACTIVE, RING_BANDS, bandHoleRanges, fogFarBaseM, maskCoverageM } from './world/lodRings';
+import { RINGS_ACTIVE, RING_BANDS, bandHoleRanges, fogFarBaseM, maskCoverageM, ringFadeAt } from './world/lodRings';
 import { applyBandHole, createBandHoleCenter } from './world/bandHole';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
@@ -181,7 +181,11 @@ let zoneOn = preset.zoneOverlay;
 
 // Voxel nur in Bodennähe; aus der Höhe zeigt allein das Heightfield den Planeten.
 const fade = { uVoxelFade: { value: 1 } };
-const planet = buildPlanet(terrain, radius, zone, fade);
+// Ringe blenden später aus (400–1000 m) als die Voxel-Nähe (40–110 m); der Planet
+// nutzt innerhalb der Fein-Grenze voxelFade, außerhalb ringFade (fineChord setzt unten).
+const ringFade = { uVoxelFade: { value: 1 } };
+const fineChord = { value: Infinity };
+const planet = buildPlanet(terrain, radius, zone, fade, ringFade, fineChord);
 worldRoot.add(planet.group);
 // Testplanet bleibt merkmalslos (glatt) – Landmarks würden Nähte verdecken.
 const landmarks = preset.landmarks
@@ -248,6 +252,7 @@ const RING_DEBUG_COLORS = [0xff2030, 0x20e040, 0x2060ff];
 // zwischen seinen Grenzen. Ein Mittelpunkt für alle Materialien, pro Frame gesetzt.
 const holeCenter = createBandHoleCenter();
 const holeRanges = bandHoleRanges(radius);
+fineChord.value = holeRanges.fine.outer;
 applyBandHole(blockMaterial, holeCenter, {
   inner: { value: holeRanges.fine.inner },
   outer: { value: holeRanges.fine.outer },
@@ -269,7 +274,7 @@ const ringManagers = RING_BANDS.map((band, i) => {
       map: blockMaterial.map,
     });
     applyZoneOverlay(std, zone);
-    applyVoxelFade(std, fade);
+    applyVoxelFade(std, ringFade);
     ringMaterial = std;
   }
   applyBandHole(ringMaterial, holeCenter, {
@@ -1334,8 +1339,9 @@ renderer.setAnimationLoop(() => {
   fade.uVoxelFade.value = voxelFade(alt);
   // Ganz ausgeblendet: Zeichenaufrufe sparen (neu geladene Chunks verwirft der Shader).
   blockMaterial.visible = fade.uVoxelFade.value > 0;
-  // Ringe folgen der Voxel-Höhenfade (L7); der Debug-Modus bleibt immer sichtbar.
-  for (const m of ringMaterials) m.visible = params.has('ringdebug') || blockMaterial.visible;
+  // Ringe haben eigenen Höhen-Fade (400–1000 m); der Debug-Modus bleibt immer sichtbar.
+  ringFade.uVoxelFade.value = ringFadeAt(alt);
+  for (const m of ringMaterials) m.visible = params.has('ringdebug') || ringFade.uVoxelFade.value > 0;
   // Masking am Boden-Subpunkt (nicht an der Augenhöhe), damit Voxel-Abdeckung
   // und Heightfield-Ausschnitt auch im Anflug deckungsgleich bleiben.
   const dir = active.position.clone().normalize();

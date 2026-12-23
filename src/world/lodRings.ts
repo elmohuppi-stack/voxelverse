@@ -81,3 +81,13 @@ export function bandHoleRanges(planetRadius: number): {
     bands: RING_BANDS.map((b) => ({ inner: chord(b.innerM), outer: chord(b.outerM) })),
   };
 }
+
+/** Ring-Fade: voll sichtbar bis RING_FULL_ALT_M, ausgeblendet ab RING_HIDDEN_ALT_M. */
+export const RING_FULL_ALT_M = 400;
+export const RING_HIDDEN_ALT_M = 1000;
+
+/** Sichtbarkeit der Ringe (1 = voll) bei gegebener Höhe; gleiche Kurve wie der Voxel-Fade. */
+export function ringFadeAt(altitudeM: number): number {
+  const t = Math.min(1, Math.max(0, (altitudeM - RING_FULL_ALT_M) / (RING_HIDDEN_ALT_M - RING_FULL_ALT_M)));
+  return 1 - t * t * (3 - 2 * t);
+}

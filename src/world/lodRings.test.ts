@@ -7,6 +7,7 @@ import {
   fogFarBaseM,
   maskCoverageM,
   ringCoveredM,
+  ringFadeAt,
 } from './lodRings';
 import { maskRadii, coverageArcM } from '../core/maskMetric';
 import { FINE_OUTER_M } from '../voxel/manager';
@@ -57,5 +58,20 @@ describe('Fog', () => {
 
   it('Fog-Ende liegt nie vor der Maskenabdeckung', () => {
     expect(fogFarBaseM(true)).toBeGreaterThanOrEqual(ringCoveredM());
+  });
+});
+
+describe('Ring-Fade', () => {
+  it('voll bis 400 m, weg ab 1000 m, monoton dazwischen', () => {
+    expect(ringFadeAt(0)).toBe(1);
+    expect(ringFadeAt(400)).toBe(1);
+    expect(ringFadeAt(1000)).toBe(0);
+    expect(ringFadeAt(2000)).toBe(0);
+    let prev = 1;
+    for (let h = 400; h <= 1000; h += 20) {
+      const f = ringFadeAt(h);
+      expect(f).toBeLessThanOrEqual(prev + 1e-12);
+      prev = f;
+    }
   });
 });
