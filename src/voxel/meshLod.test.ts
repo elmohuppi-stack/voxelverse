@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChunkMeshData } from './meshData';
+import { ATLAS_TILES, TILE_GRASS_TOP, buildChunkMeshData } from './meshData';
 import { columnDir, createFaceGrid } from './faceGrid';
 import { VoxelWorld } from './world';
 import { createTerrain } from '../world/terrain';
@@ -41,6 +41,28 @@ describe('Mesher mit Blockgröße (Voxel-LOD)', () => {
     const r = radii(data!);
     expect(Math.min(...r)).toBeGreaterThanOrEqual(-64 - 1e-3);
     expect(Math.max(...r)).toBeCloseTo(0, 3);
+  });
+
+  it('Oberseite grober Säulen ist Gras, auch wenn die Höhe nicht ins Raster passt', () => {
+    // Regression: früher wurde die oberste Zelle des Blocks abgetastet, dadurch lag auf
+    // den meisten Säulen Stein oder Erz offen (graue Flecken im Anflug).
+    for (const step of [2, 4, 8]) {
+      for (const s of [-1, 0, 1, 2, 3, 4, 5, 6]) {
+        const world = new VoxelWorld(R, createTerrain(1337, true));
+        world.surfaceK = () => s;
+        const data = buildChunkMeshData(world, world.grid, 4, 1, 1, 0, step)
+          ?? buildChunkMeshData(world, world.grid, 4, 1, 1, -1, step)!;
+        const r = radii(data);
+        const top = Math.max(...r);
+        expect(Math.abs(top - (s + 1))).toBeLessThanOrEqual(step / 2 + 1e-3);
+        // Alle Dreiecke auf der Oberkante nutzen die Gras-Oberseite.
+        for (let v = 0; v < data.vertexCount; v += 3) {
+          if ([0, 1, 2].every((o) => Math.abs(r[v + o] - top) < 1e-3)) {
+            expect(data.uvs[v * 2] * ATLAS_TILES).toBeLessThanOrEqual(TILE_GRASS_TOP + 1 + 1e-3);
+          }
+        }
+      }
+    }
   });
 
   it('grober Chunk übernimmt keine Edits (E7)', () => {
