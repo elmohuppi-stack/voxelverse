@@ -69,6 +69,9 @@ const ship = new Ship();
 let savedShip: unknown = null;
 const onboarding = new Onboarding(gameMode === 'story');
 const invUi = createInventoryUi(document.getElementById('inv')!);
+const HOTBAR_HIDDEN_KEY = 'voxelverse.hotbarHidden';
+let hotbarHidden = localStorage.getItem(HOTBAR_HIDDEN_KEY) === '1';
+invUi.setHotbarVisible(!hotbarHidden);
 // Inventar (Taste I) und Werkbank-Fenster (Rechtsklick auf eine Werkbank), Minecraft-Stil.
 const invPanel = createInventoryPanel(document.body, {
   inv,
@@ -436,6 +439,7 @@ const KEY_HELP: [string, string][] = [
   ['V', '1. / 3. Person'],
   ['M / F3 / F4', 'Ton / Debug / Markierung'],
   ['O', 'Erste Schritte ein-/ausblenden'],
+  ['T', 'Hotbar ein-/ausblenden'],
   ['Esc / H', 'Menü / diese Hilfe'],
 ];
 {
@@ -591,6 +595,13 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyH') {
     keysEl.style.display = keysEl.style.display === 'none' ? 'block' : 'none';
+    e.preventDefault();
+    return;
+  }
+  if (e.code === 'KeyT') {
+    hotbarHidden = !hotbarHidden;
+    localStorage.setItem(HOTBAR_HIDDEN_KEY, hotbarHidden ? '1' : '0');
+    invUi.setHotbarVisible(!hotbarHidden);
     e.preventDefault();
     return;
   }

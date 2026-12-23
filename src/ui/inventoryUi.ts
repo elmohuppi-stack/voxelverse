@@ -7,6 +7,8 @@ import { bearingLabel, type ScanResult } from '../game/scanner';
  */
 export interface InventoryUi {
   render(inv: Inventory): void;
+  /** Nur die Hotbar; die Scan-Meldung bleibt sichtbar. */
+  setHotbarVisible(visible: boolean): void;
   showScan(result: ScanResult, radius: number): void;
   /** Live-Richtung zum nächsten Erz, solange die Scan-Meldung sichtbar ist. */
   pointScan(bearingRad: number, horizontalM: number, verticalM: number): void;
@@ -31,6 +33,11 @@ export function createInventoryUi(root: HTMLElement): InventoryUi {
   let scanUntil = 0;
 
   return {
+    setHotbarVisible(visible) {
+      // `hidden` würde vom `display: flex` im Stylesheet überstimmt.
+      hotbar.style.display = visible ? '' : 'none';
+    },
+
     render(inv) {
       hotbar.replaceChildren();
       for (let s = 0; s < HOTBAR_SIZE; s++) {
