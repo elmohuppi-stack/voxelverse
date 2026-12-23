@@ -1,6 +1,6 @@
 import { faceUVToDir, type FaceId, type Vec3 } from '../core/coordinates';
 import { CHUNK, type FaceGrid } from './faceGrid';
-import { AIR, BEDROCK, GRASS, ORE, WORKBENCH, baseBlock, type VoxelWorld } from './world';
+import { AIR, BEDROCK, GRASS, ORE, STONE, WORKBENCH, baseBlock, type VoxelWorld } from './world';
 
 // Pixel-Atlas (blockTextures.ts): 7 Kacheln nebeneinander, Reihenfolge fix.
 // Die Farbe steckt in der Textur; Vertex-Colors sind nur Helligkeits-Tint.
@@ -55,6 +55,19 @@ export interface ChunkMeshData {
 }
 
 /**
+ * Grober Block [kLo, kLo+step): solide, wenn seine Mitte unter der Geländeoberkante
+ * (s+1) liegt; die Oberkante weicht so höchstens step/2 ab. Der oberste solide Block
+ * der Säule ist Gras, darunter Stein. Erz-Sprenkel entfallen auf groben Ebenen.
+ */
+function coarseBlock(face: number, i: number, j: number, kLo: number, s: number, step: number): number {
+  const center = kLo + step / 2;
+  if (center > s + 1) return AIR;
+  if (center + step > s + 1) return GRASS;
+  const id = baseBlock(face, i, j, kLo + step - 1, s);
+  return id === ORE ? STONE : id;
+}
+
+/**
  * Culled Meshing pro Chunk ohne three.js-Abhängigkeit (läuft auch im Worker).
  * Schneller Pfad (S3): erst ein dichtes (CHUNK+2)³-Volume aus Terrain + Edits
  * füllen, dann mit O(1)-Array-Lookups meshen — keine String-Keys pro Zelle.
@@ -99,10 +112,8 @@ export function buildChunkMeshData(
       const base = (li * P + lj) * P;
       colOf.set(`${n.face}:${n.i}:${n.j}`, base);
       for (let lk = 0; lk < P; lk++) {
-        // Grobe Blöcke werden über ihre oberste Zelle klassifiziert: der Block mit der
-        // Oberflächenzelle ist Gras, darüber Luft.
-        const k = k0 + (lk - 1) * step + (step - 1);
-        vol[base + lk] = baseBlock(n.face, n.i, n.j, k, s);
+        const kLo = k0 + (lk - 1) * step;
+        vol[base + lk] = step === 1 ? baseBlock(n.face, n.i, n.j, kLo, s) : coarseBlock(n.face, n.i, n.j, kLo, s, step);
       }
     }
   }
