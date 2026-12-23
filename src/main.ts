@@ -23,6 +23,7 @@ import { boardPose, exitPose } from './game/boarding';
 import { createCockpit } from './ui/cockpit';
 import { createFlightHud } from './ui/flightHud';
 import { brakeLimit } from './world/approachBrake';
+import { nearPlaneM } from './core/nearPlane';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
@@ -1382,7 +1383,7 @@ renderer.setAnimationLoop(() => {
 
   // Depth-Präzision (S4): Near-Plane mit der Höhe skalieren – mit near 0.1
   // wäre die Tiefenauflösung bei 30 km im Meterbereich (Z-Fighting/Jitter).
-  camera.near = Math.max(0.1, alt * 0.02);
+  camera.near = nearPlaneM(alt, thirdPerson && mode === 'flight');
   camera.updateProjectionMatrix();
   // Himmel: Kuppel auf die Kamera setzen, „Oben“ = Richtung vom Planetenmittelpunkt.
   sky.mesh.position.copy(camera.position);
