@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildChunkMeshData } from './meshData';
-import { createFaceGrid } from './faceGrid';
+import { columnDir, createFaceGrid } from './faceGrid';
 import { VoxelWorld } from './world';
 import { createTerrain } from '../world/terrain';
 
@@ -50,5 +50,42 @@ describe('Mesher mit Blockgröße (Voxel-LOD)', () => {
     world.setBlock(cell.face, cell.i, cell.j, -1, 0);
     const after = buildChunkMeshData(world, grid, 4, 3, 3, -1, 2);
     expect(after!.vertexCount).toBe(before!.vertexCount);
+  });
+});
+
+describe('exakte Randzuordnung für grobe Ebenen', () => {
+  it('Säule außerhalb der Face liegt auf der Nachbarfläche am selben Ort', () => {
+    const world = new VoxelWorld(R, createTerrain(1337, true));
+    const g = world.grid;
+    for (const [i, j] of [[-3, 10], [-7, 40], [g.size + 4, 20], [30, -5]] as const) {
+      const n = world.normalizeExact(4, i, j);
+      expect(n.face).not.toBe(4);
+      // Richtung der Zielzelle liegt nahe an der Richtung der Ausgangssäule.
+      const a = columnDir(g, 4, i, j);
+      const b = columnDir(g, n.face, n.i, n.j);
+      const dot = a.x * b.x + a.y * b.y + a.z * b.z;
+      expect(dot).toBeGreaterThan(Math.cos((4 / g.half) * 2));
+    }
+  });
+
+  it('Zelle innerhalb der Face bleibt unverändert', () => {
+    const world = new VoxelWorld(R, createTerrain(1337, true));
+    expect(world.normalizeExact(2, 5, 9)).toEqual({ face: 2, i: 5, j: 9 });
+  });
+});
+
+describe('Skirts grober Ebenen', () => {
+  it('Randwände liegen unter der Oberkante und zeigen nach außen', () => {
+    const world = new VoxelWorld(R, createTerrain(1337, true));
+    const g = world.grid;
+    const withSkirts = buildChunkMeshData(world, g, 4, 3, 3, -1, 2);
+    expect(withSkirts).not.toBeNull();
+    // Flache Kugel: Oberkante bei Radius R; Wände reichen bis R − drop (= R − 6).
+    const r = radii(withSkirts!);
+    expect(Math.max(...r)).toBeCloseTo(0, 3);
+    // Erdschicht 16 m (DEPTH), darunter Luft: tiefster sichtbarer Punkt ≈ −18 m.
+    expect(Math.min(...r)).toBeGreaterThanOrEqual(-18.01);
+    // Wandunterkanten existieren bei R − drop (drop = 2·step + 2 = 6 m).
+    expect(r.some((x) => Math.abs(x + 6) < 1e-3)).toBe(true);
   });
 });

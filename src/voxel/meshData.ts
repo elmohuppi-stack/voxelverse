@@ -82,7 +82,6 @@ export function buildChunkMeshData(
   const k0 = cz * span;
   const vol = new Uint8Array(P * P * P);
   const colOf = new Map<string, number>();
-  const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
   for (let li = 0; li < P; li++) {
     const i = i0 + (li - 1) * step;
@@ -93,14 +92,9 @@ export function buildChunkMeshData(
       // weiter draußen würden sonst via normalizeCell auf dieselbe Randzelle
       // kollabieren und den Edit-Overlay-Index verfälschen.
       if (i > g.size || j > g.size || i < -step || j < -step) continue;
-      // normalizeCell kennt nur einen Schritt über die Kante. Gröbere Ebenen liegen
-      // weiter draußen; dort klemmen wir auf die Randspalte (Einschränkung bis zum
-      // Naht-Schritt, siehe docs/spec/voxel-lod.md).
-      const inFace = i >= 0 && i < g.size && j >= 0 && j < g.size;
-      const n =
-        inFace || step === 1
-          ? world.normalizeCell(face, i, j)
-          : world.normalizeCell(face, clamp(i, 0, g.size - 1), clamp(j, 0, g.size - 1));
+      // Feine Ebene: Ein-Zellen-Schritt über die Kante (bewährt). Grobe Ebenen ragen
+      // über mehrere Zellen hinaus und werden über ihre Richtung exakt zugeordnet.
+      const n = step === 1 ? world.normalizeCell(face, i, j) : world.normalizeExact(face, i, j);
       const s = world.surfaceK(n.face, n.i, n.j);
       const base = (li * P + lj) * P;
       colOf.set(`${n.face}:${n.i}:${n.j}`, base);
@@ -171,6 +165,65 @@ export function buildChunkMeshData(
             const uu = f === 4 || f === 5 ? qx : f === 0 || f === 1 ? qy : qx;
             const vv = f === 4 || f === 5 ? qy : qz;
             uvs.push((tile + uu) / ATLAS_TILES, vv);
+          }
+        }
+      }
+    }
+  }
+
+  // Skirts (Naht-Schritt): Grobe Ebenen ziehen an jeder Randsäule eine Wand von der
+  // Oberkante nach unten. Die Wand schließt Lücken zur angrenzenden, anders getakteten
+  // Ebene; sie liegt überwiegend unter der Oberfläche und ist von oben nicht sichtbar.
+  if (step > 1) {
+    const drop = 2 * step + 2;
+    const cx2 = (W - 1) / 2;
+    const center = (r: number): Vec3 => {
+      const d = dirs[Math.round(cx2) * W + Math.round(cx2)];
+      return { x: d.x * r, y: d.y * r, z: d.z * r };
+    };
+    // Eckpunkt entlang der Randkante: side 0/1 = Kante bei a = 0 / CHUNK, 2/3 = bei b = 0 / CHUNK.
+    const cornerOf = (side: number, t: number): Vec3 => {
+      if (side < 2) return dirs[(side === 0 ? 0 : CHUNK) * W + t];
+      return dirs[t * W + (side === 2 ? 0 : CHUNK)];
+    };
+    for (let side = 0; side < 4; side++) {
+      for (let t = 0; t < CHUNK; t++) {
+        // Spalte an dieser Randposition: Randlinie zwischen Ecke t und t+1.
+        const li = side === 0 ? 1 : side === 1 ? CHUNK : t + 1;
+        const lj = side === 2 ? 1 : side === 3 ? CHUNK : t + 1;
+        let top = 0;
+        for (let lk = CHUNK; lk >= 1; lk--) {
+          if (vol[(li * P + lj) * P + lk] !== AIR) {
+            top = lk;
+            break;
+          }
+        }
+        if (top === 0) continue;
+        const rTop = g.radius + k0 + top * step;
+        const rBot = rTop - drop;
+        const a = cornerOf(side, t);
+        const b = cornerOf(side, t + 1);
+        const P0 = { x: a.x * rTop, y: a.y * rTop, z: a.z * rTop };
+        const P1 = { x: b.x * rTop, y: b.y * rTop, z: b.z * rTop };
+        const P2 = { x: b.x * rBot, y: b.y * rBot, z: b.z * rBot };
+        const P3 = { x: a.x * rBot, y: a.y * rBot, z: a.z * rBot };
+        const ref = center((rTop + rBot) / 2);
+        const outward = {
+          x: (P0.x + P1.x + P2.x + P3.x) / 4 - ref.x,
+          y: (P0.y + P1.y + P2.y + P3.y) / 4 - ref.y,
+          z: (P0.z + P1.z + P2.z + P3.z) / 4 - ref.z,
+        };
+        for (const tri of [[P0, P1, P2], [P0, P2, P3]]) {
+          const [A, B, C] = tri;
+          const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z;
+          const vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+          const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const flip = nx * outward.x + ny * outward.y + nz * outward.z < 0;
+          const order = flip ? [A, C, B] : [A, B, C];
+          for (const p of order) {
+            positions.push(p.x, p.y, p.z);
+            colors.push(SHADE[1], SHADE[1], SHADE[1]);
+            uvs.push((TILE_STONE + 0.5) / ATLAS_TILES, 0.5);
           }
         }
       }
