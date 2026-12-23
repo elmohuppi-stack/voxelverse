@@ -1,6 +1,6 @@
 # VOXELVERSE – Voxel-LOD-Ring (2/4/8 m) · Plan
 
-**Status:** Schritte 1–4 umgesetzt, aber noch nicht im Spiel verdrahtet (Stand 2026-12-23). Schritt 1–2: Mesher- und Worker-Blockgröße. Schritt 3–4: `ChunkManager` mit Schritt und Radiusband, Protokoll ohne Edit-Stand für grobe Ebenen. Verdrahtung (Schritte 5–7: Nähte, Maske/Fog, Browser) fehlt.
+**Status:** Schritte 1–4 umgesetzt, aber noch nicht im Spiel verdrahtet (Stand 2026-12-23). Schritt 1–2: Mesher- und Worker-Blockgröße. Schritt 3–4: `ChunkManager` mit Schritt und Radiusband, Protokoll ohne Edit-Stand für grobe Ebenen. Schritt 5: Nähte (Randsäulen über Kanten, Seitenwände). Schritt 6: `world/lodRings.ts` mit Bändern, Maskenabdeckung und Fog-Ende; in `main.ts` über `RINGS_ACTIVE = false` noch inaktiv, bis die Ringmanager laufen. Verdrahtung der Ringmanager und Browser-Abnahme (Schritt 7) fehlen.
 **Kontext:** [konzept.md](../konzept.md) §4 (LOD 1/2/4/8 m) · [coordinates.md](./coordinates.md) §1, §3, §5 · [entwicklungsplan.md](../entwicklungsplan.md) Phase 2 · E5, E7, E20.
 
 ---

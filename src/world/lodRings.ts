@@ -1,0 +1,61 @@
+/**
+ * Radien des Voxel-LOD-Rings (2/4/8 m) und daraus abgeleitete Maske/Fog-Werte.
+ *
+ * Spec: docs/spec/voxel-lod.md, L1 (Bänder), L5 (Maske), L6 (Fog).
+ * Die Bänder sind planar-unabhängig und beschreiben den Abstand zum Spieler in
+ * Bogenmetern des Planeten (wie `patchDistance` im Heightfield).
+ */
+import { CHUNK } from '../voxel/faceGrid';
+
+export interface RingBand {
+  /** Blockgröße in Metern (Schrittweite des Mesh-Gitters). */
+  step: number;
+  innerM: number;
+  outerM: number;
+}
+
+/** Ring 1 bis 3; Übergänge bei 200 / 320 / 500 / 800 m (Entscheidung L1). */
+export const RING_BANDS: readonly RingBand[] = [
+  { step: 2, innerM: 200, outerM: 320 },
+  { step: 4, innerM: 320, outerM: 500 },
+  { step: 8, innerM: 500, outerM: 800 },
+];
+
+/**
+ * Schalter für die Verdrahtung in main.ts. Bleibt `false`, bis die Ringmanager
+ * laufen (Schritt 7); davor würde eine erweiterte Maske ein Loch erzeugen.
+ */
+export const RINGS_ACTIVE = false;
+
+/** Äußerer Rand des Rings in Metern. */
+export const RING_OUTER_M = RING_BANDS[RING_BANDS.length - 1].outerM;
+
+/** Fog-Ende ohne Ring (heutiger Stand in main.ts, S3). */
+export const FOG_FAR_NO_RING_M = 205;
+/** Fog-Ende mit Ring: am äußeren Ringradius (L6). */
+export const FOG_FAR_RING_M = RING_OUTER_M;
+
+/**
+ * Planarer Abstand (m) bis zu dem der größte Ring lückenlos Chunks liefert.
+ * Gleiche Konvention wie `ChunkManager.coveredRadius`: Säulen werden nach ihrem
+ * Mittelpunkt gewählt, also fehlt ein halber Chunk-Diagonalwert am Rand.
+ */
+export function ringCoveredM(): number {
+  const outer = RING_BANDS[RING_BANDS.length - 1];
+  const span = CHUNK * outer.step;
+  return Math.max(0, outer.outerM - span * Math.SQRT1_2);
+}
+
+/**
+ * Abdeckungsradius für die Heightfield-Maske. Ohne aktiven Ring zählt nur die
+ * Feinabdeckung; mit Ring wird die größere Abdeckung genommen, damit die Maske
+ * nie über die tatsächlich gemeshte Voxelfläche hinausragt.
+ */
+export function maskCoverageM(fineCoveredM: number, ringsActive: boolean): number {
+  return ringsActive ? Math.max(fineCoveredM, ringCoveredM()) : fineCoveredM;
+}
+
+/** Fog-Ende (Basiswert vor Höhenskalierung). */
+export function fogFarBaseM(ringsActive: boolean): number {
+  return ringsActive ? FOG_FAR_RING_M : FOG_FAR_NO_RING_M;
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
 import { maskRadii } from './core/maskMetric';
+import { RINGS_ACTIVE, fogFarBaseM, maskCoverageM } from './world/lodRings';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
@@ -1278,7 +1279,12 @@ renderer.setAnimationLoop(() => {
   // Sehnenlänge zum Bodenpunkt. Unumgerechnet frisst die Maske auf kleinen
   // Planeten einen Ring außerhalb der Abdeckung (Orbit: Sägezahn + Himmelsloch).
   // Zu klein ist harmlos (Voxel-Top verdeckt das Heightfield), zu groß nicht.
-  const mask = maskRadii(radius, manager.playerRhoFromFaceCenter, manager.coveredRadius, BLEND_RING_M);
+  const mask = maskRadii(
+    radius,
+    manager.playerRhoFromFaceCenter,
+    maskCoverageM(manager.coveredRadius, RINGS_ACTIVE),
+    BLEND_RING_M,
+  );
   const maskRadius = params.has('nomask') ? 0 : mask.maskChordM;
   planet.updateMask(maskCenter, maskRadius, groundPoint, mask.blendChordM);
   // Felsen am Spawn begraben die Voxel-Oberfläche → ausblenden sobald der
@@ -1295,7 +1301,7 @@ renderer.setAnimationLoop(() => {
   sky.setUp(upDir.x, upDir.y, upDir.z);
   const fogScale = 1 + alt / 50;
   fog.near = params.has('nofog') ? 1e9 : 120 * fogScale;
-  fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
+  fog.far = params.has('nofog') ? 1e9 + 1 : fogFarBaseM(RINGS_ACTIVE) * fogScale;
 
   updateMining(dt);
   flightHud.update(mode === 'flight' && !menu.isOpen && !touchdown, flight.altitude, flight.velocity.length(), flight.approach, landingOk);
