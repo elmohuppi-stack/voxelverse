@@ -13,9 +13,11 @@ import { VoxelWorld, STONE, AIR, BEDROCK, BUILD_HEADROOM, ORE, WORKBENCH, saveKe
 import { Inventory, ITEM_INGOT } from './game/inventory';
 import { breakTime, MiningState } from './game/mining';
 import { BOARD_REACH_M, EXIT_MAX_ALT_M, Ship } from './game/ship';
-import { buildShipMesh, placeShipMesh, setShipCanopy, setShipFlying, SHIP_SCALE, shipSeat } from './world/shipMesh';
+import { buildShipMesh, placeShipMesh, setShipCanopy, setShipFlying, setShipRig, SHIP_SCALE, shipSeat } from './world/shipMesh';
+import { createLandingRing } from './world/landingRing';
+import { checkLandingSite, HOVER_ALT_M, landingPose, type LandingSite } from './game/landing';
 import { Avatar } from './player/avatar';
-import { boardPose } from './game/boarding';
+import { boardPose, exitPose } from './game/boarding';
 import { createCockpit } from './ui/cockpit';
 import { createFlightHud } from './ui/flightHud';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
@@ -46,7 +48,6 @@ const gameMode = parseGameMode(params.get('mode'));
 const SAVE_KEY = saveKeyFor(seed, radius) + modeSaveSuffix(gameMode);
 // Reichweite für Abbauen/Bauen (m, Abstand Kamera → Treffer).
 const REACH_M = 6;
-const segments = Math.min(256, Math.max(32, Number(params.get('res') ?? 128)));
 // Stitching: Breite des Heightfield-Blend-Rings am Rand der Voxel-Abdeckung,
 // in Bogenmetern (maskRadii rechnet sie in Sehnenlänge für das Uniform um).
 const BLEND_RING_M = 24;
@@ -178,11 +179,11 @@ let zoneOn = preset.zoneOverlay;
 
 // Voxel nur in Bodennähe; aus der Höhe zeigt allein das Heightfield den Planeten.
 const fade = { uVoxelFade: { value: 1 } };
-const planet = buildPlanet(terrain, radius, segments, zone, fade);
+const planet = buildPlanet(terrain, radius, zone, fade);
 worldRoot.add(planet.group);
 // Testplanet bleibt merkmalslos (glatt) – Landmarks würden Nähte verdecken.
 const landmarks = preset.landmarks
-  ? buildLandmarks(terrain, radius, spawnDir, seed, (dir) => world.groundRadiusAt(dir))
+  ? buildLandmarks(terrain, radius, spawnDir, seed)
   : null;
 if (landmarks) worldRoot.add(landmarks.group);
 
@@ -245,11 +246,21 @@ const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, 
   solidAt: (p) => world.solidAt(p),
 });
 const flight = new Flight((dir) => world.groundRadiusAt(dir), radius);
+flight.hoverAlt = HOVER_ALT_M;
 const hud = new Hud(document.getElementById('hud')!);
 // Phase 2: das Schiff. Ohne Speicherstand steht es 14 m neben dem Spawn.
 const shipMesh = buildShipMesh();
 worldRoot.add(shipMesh);
-const refreshShip = (): void => placeShipMesh(shipMesh, ship, world.groundRadiusAt(ship.dir));
+const groundAt = (dir: THREE.Vector3): number => world.groundRadiusAt(dir);
+const siteAt = (dir: THREE.Vector3, heading: THREE.Vector3): LandingSite => checkLandingSite(groundAt, dir, heading, radius);
+/** Schiff auf den Standplatz stellen; die Beine gleichen Stufen darunter aus. */
+function refreshShip(): void {
+  const site = siteAt(ship.dir, ship.heading);
+  placeShipMesh(shipMesh, ship, site.rest);
+  setShipRig(shipMesh, 1, 1, null, site.drops);
+}
+const landingRing = createLandingRing(groundAt, radius);
+worldRoot.add(landingRing.mesh);
 if (!ship.fromJSON(savedShip)) {
   const up = spawnDir.clone().normalize();
   const ref = Math.abs(up.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
@@ -274,6 +285,21 @@ let offGroundS = 0;
 const cockpit = createCockpit(renderer.domElement);
 /** Läuft gerade die Einsteige-Animation? Dann Startpunkt und Blickrichtung. */
 let boarding: { t: number; from: THREE.Vector3; side: THREE.Vector3 } | null = null;
+/** Aufsetzen (land) und danach Aussteigen (exit), beides mit Kamera von außen. */
+let touchdown: {
+  phase: 'land' | 'exit';
+  t: number;
+  /** Höhe der Schiffsunterkante über dem Stand zu Beginn. */
+  height: number;
+  camFrom: THREE.Vector3;
+} | null = null;
+/** Stellung von Düsen und Fahrwerk im Flug (0 Flug, 1 Landestellung), weich nachgeführt. */
+let podsNow = 0;
+let gearNow = 0;
+let ringTimer = 0;
+/** Passt die Stelle unter dem Schiff? null = zu hoch oder gerade im Steigen. */
+let landingOk: boolean | null = null;
+let refusedAt = -1e9;
 const boardPrompt = document.createElement('div');
 boardPrompt.textContent = 'E einsteigen';
 boardPrompt.style.cssText =
@@ -493,7 +519,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (menu.isOpen) return;
-  if (boarding) return;
+  if (boarding || touchdown) return;
   if (invPanel.isOpen()) {
     if (e.code === 'KeyI' || e.code === 'KeyE') {
       invPanel.close();
@@ -538,7 +564,7 @@ addEventListener('keydown', (e) => {
     }
   }
   if (e.code === 'KeyE' && mode === 'flight') {
-    if (flight.altitude <= EXIT_MAX_ALT_M) disembark();
+    if (flight.altitude <= EXIT_MAX_ALT_M) tryLand();
     else showStoryMessage('Zu hoch zum Aussteigen – erst landen (L).');
     e.preventDefault();
     return;
@@ -560,7 +586,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'KeyB' && mode === 'flight') {
-    flight.beginApproach(spawnDir); // zurück zum Landepad
+    flight.beginApproach(spawnDir); // zurück zur Basis
     e.preventDefault();
     return;
   }
@@ -721,24 +747,121 @@ function updateBoarding(dt: number): void {
   if (pose.done) {
     boarding = null;
     setShipCanopy(shipMesh, 0);
+    // Abheben mit ausgefahrenem Fahrwerk, es klappt im Steigen ein.
+    podsNow = 1;
+    gearNow = 1;
     flight.takeoff(shipFeet(), walker.yaw, walker.pitch);
     setMode('flight');
   }
 }
 
-/** Schiff an der Stelle unter dem Flugpunkt parken und daneben aussteigen. */
-function disembark(): void {
-  const forward = camera.getWorldDirection(new THREE.Vector3());
-  ship.park(flight.position, forward);
-  refreshShip();
-  const exit = ship.exitDir(radius);
-  walker.position.copy(exit).multiplyScalar(world.groundRadiusAt(exit) + 0.5);
-  walker.velocity.set(0, 0, 0);
-  walker.yaw = flight.yaw;
-  walker.pitch = 0;
-  walker.onGround = false;
-  setMode('walk');
+/** Bugrichtung beim Landen: Blickrichtung, auf die Oberfläche gelegt. */
+function landingSpot(): Ship {
+  const spot = new Ship();
+  spot.park(flight.position, camera.getWorldDirection(new THREE.Vector3()));
+  return spot;
+}
+
+/** Alle Landewege (L, B, E, Shift) enden hier: eben genug → aufsetzen, sonst schweben bleiben. */
+function tryLand(): void {
+  const spot = landingSpot();
+  const site = siteAt(spot.dir, spot.heading);
+  if (!site.flat) {
+    landingRing.show(spot.dir, spot.heading, false);
+    if (performance.now() - refusedAt > 3000) {
+      refusedAt = performance.now();
+      // Blick nach unten, damit man den Kreis sieht.
+      flight.pitch = Math.min(flight.pitch, thirdPerson ? -0.35 : -1.25);
+      showStoryMessage('Zu uneben zum Landen – such dir eine ebene Stelle.');
+    }
+    return;
+  }
+  const height = Math.max(0, flight.position.length() - 2 * SHIP_SCALE - site.rest);
+  ship.park(spot.dir, spot.heading);
+  placeShipMesh(shipMesh, ship, site.rest + height);
+  setShipRig(shipMesh, podsNow, gearNow, 0.5, site.drops);
+  landingRing.hide();
+  clearInputs();
+  flight.velocity.set(0, 0, 0);
+  flight.approach = false;
+  touchdown = { phase: 'land', t: 0, height, camFrom: camera.position.clone() };
   scheduleSave();
+}
+
+/** Aufsetzen und Aussteigen abspielen. Die Kamera schaut von der Seite zu. */
+function updateTouchdown(dt: number): void {
+  if (!touchdown) return;
+  if (!menu.isOpen) touchdown.t += dt;
+  const site = siteAt(ship.dir, ship.heading);
+  const up = ship.dir.clone();
+  const exit = ship.exitDir(radius);
+  const exitPos = exit.clone().multiplyScalar(world.groundRadiusAt(exit));
+  shipMesh.visible = true;
+
+  let height = 0;
+  if (touchdown.phase === 'land') {
+    const pose = landingPose(touchdown.t);
+    height = touchdown.height * pose.height;
+    placeShipMesh(shipMesh, ship, site.rest + height);
+    // Was beim Anflug schon ausgefahren war, bleibt draußen.
+    podsNow = Math.max(podsNow, pose.pods);
+    gearNow = Math.max(gearNow, pose.gear);
+    setShipRig(shipMesh, podsNow, gearNow, pose.thrust, site.drops);
+    flight.position.copy(up).multiplyScalar(site.rest + height + 2 * SHIP_SCALE);
+    avatar.root.visible = false;
+    if (pose.done) {
+      touchdown.phase = 'exit';
+      touchdown.t = 0;
+    }
+  } else {
+    const pose = exitPose(touchdown.t);
+    placeShipMesh(shipMesh, ship, site.rest);
+    const sink = 0.22 * Math.exp(-5 * touchdown.t) * Math.sin(12 * touchdown.t);
+    setShipRig(shipMesh, 1, 1, null, site.drops, sink);
+    setShipCanopy(shipMesh, pose.canopy);
+    const seat = shipSeat(shipMesh, new THREE.Vector3()).addScaledVector(up, -0.6);
+    const pos = exitPos.clone().lerp(seat, pose.jump);
+    pos.addScaledVector(up, Math.sin(pose.jump * Math.PI) * 1.8);
+    avatar.root.visible = true;
+    avatar.root.position.copy(pos);
+    const face = exitPos.clone().sub(seat);
+    face.addScaledVector(up, -face.dot(up)).normalize();
+    const x = new THREE.Vector3().crossVectors(face, up);
+    avatar.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, face.clone().negate()));
+    avatar.animate(0, 0, pose.jump > 0 && pose.jump < 1, dt);
+    if (pose.done) {
+      setShipCanopy(shipMesh, 0);
+      walker.position.copy(exit).multiplyScalar(world.groundRadiusAt(exit) + 0.1);
+      walker.velocity.set(0, 0, 0);
+      walker.yaw = flight.yaw;
+      walker.pitch = 0;
+      walker.onGround = false;
+      touchdown = null;
+      setMode('walk');
+      return;
+    }
+  }
+
+  // Kamera: beim Aufsetzen von hinten (Verfolger), zum Aussteigen weich auf die Ausstiegsseite.
+  const out = exitPos.clone().addScaledVector(up, -exitPos.dot(up)).normalize();
+  const chase = up.clone().multiplyScalar(site.rest + 6 + height * 0.7)
+    .addScaledVector(ship.heading, -14)
+    .addScaledVector(out, 3);
+  const beside = up.clone().multiplyScalar(site.rest + 5)
+    .addScaledVector(out, 13)
+    .addScaledVector(ship.heading, 7);
+  const ease = (x: number): number => {
+    const c = Math.max(0, Math.min(1, x));
+    return c * c * (3 - 2 * c);
+  };
+  const camPos = chase.lerp(beside, touchdown.phase === 'land' ? 0 : ease(touchdown.t / 0.8));
+  const camDir = camPos.clone().normalize();
+  const floor = world.groundRadiusAt(camDir) + 2.5;
+  if (camPos.length() < floor) camPos.copy(camDir).multiplyScalar(floor);
+  const k = touchdown.phase === 'land' ? ease(touchdown.t / 0.8) : 1;
+  camera.position.copy(touchdown.camFrom).lerp(camPos, k);
+  camera.up.copy(up);
+  camera.lookAt(up.clone().multiplyScalar(site.rest + height + 1.5));
 }
 
 /** Anti-Softlock: Schiff neben den Spieler holen, falls es weit weg oder verbaut ist. */
@@ -779,14 +902,19 @@ function updateView(dt: number): void {
     avatar.animate(speed, walker.pitch, offGroundS > 0.15, dt);
   } else if (thirdPerson) {
     // Schiff unter den Flugpunkt hängen; Nase folgt dem Blick, aber nicht bis senkrecht.
-    const pitch = Math.max(-0.5, Math.min(0.5, flight.pitch));
+    // In Landestellung liegt das Schiff waagerecht.
+    const pitch = Math.max(-0.5, Math.min(0.5, flight.pitch)) * (1 - podsNow);
     const nose = flat.clone().multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch));
     const top = up.clone().addScaledVector(nose, -up.dot(nose)).normalize();
     const x = new THREE.Vector3().crossVectors(top, nose);
     shipMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, top, nose));
+    const time = performance.now() / 1000;
+    shipMesh.rotateZ(Math.sin(time * 2.1) * 0.035 * podsNow);
+    shipMesh.rotateX(Math.sin(time * 1.6 + 1) * 0.02 * podsNow);
     const height = Math.max(world.groundRadiusAt(up), flight.position.length() - 2 * SHIP_SCALE);
     shipMesh.position.copy(up).multiplyScalar(height);
-    setShipFlying(shipMesh, true, Math.min(1, flight.velocity.length() / 60));
+    const thrust = Math.max(0.45 * podsNow, Math.min(1, flight.velocity.length() / 60));
+    setShipRig(shipMesh, podsNow, gearNow, thrust, [0, 0, 0, 0]);
   }
 
   const head = walking ? body.clone().addScaledVector(up, HEAD_M) : flight.position;
@@ -815,6 +943,36 @@ function updateView(dt: number): void {
   const floor = world.groundRadiusAt(camDir) + 0.4;
   if (!walking && camera.position.length() < floor) camera.position.copy(camDir).multiplyScalar(floor);
   if (dist < 1.2) avatar.root.visible = false; // Kamera steckt sonst im Helm
+  // Beim Schweben etwas nach unten schauen, damit der Landekreis im Bild ist.
+  if (!walking) camera.rotateX(-0.36 * podsNow);
+}
+
+/** Sinkflug: Düsen schwenken, Fahrwerk ausfahren; über unebenem Grund den roten Kreis zeigen. */
+function updateFlightRig(dt: number): void {
+  if (mode !== 'flight') {
+    landingOk = null;
+    landingRing.hide();
+    return;
+  }
+  const alt = flight.altitude;
+  const sinking = flight.velocity.dot(flight.position) < 0;
+  const toward = (now: number, on: boolean): number => now + Math.max(-dt / 0.9, Math.min(dt / 0.9, (on ? 1 : 0) - now));
+  const hovering = alt < 35 && flight.velocity.length() < 12;
+  podsNow = toward(podsNow, hovering || (flight.approach && alt < 90) || (sinking && alt < 40) || alt < HOVER_ALT_M + 2);
+  gearNow = toward(gearNow, hovering || (flight.approach && alt < 45) || (sinking && alt < 25) || alt < HOVER_ALT_M + 2);
+  ringTimer -= dt;
+  if (ringTimer > 0) return;
+  ringTimer = 0.1;
+  // Beim Steigen nach dem Start braucht es keinen Kreis.
+  const climbing = flight.velocity.dot(flight.position) > 2 * flight.position.length();
+  if (alt >= 35 || climbing) {
+    landingOk = null;
+    landingRing.hide();
+    return;
+  }
+  const spot = landingSpot();
+  landingOk = siteAt(spot.dir, spot.heading).flat;
+  landingRing.show(spot.dir, spot.heading, landingOk);
 }
 
 /** Zurück auf den Standplatz, wenn das Flugschiff nicht mehr gebraucht wird. */
@@ -982,6 +1140,7 @@ function updateMining(dt: number): void {
     lmbHeld &&
     mode === 'walk' &&
     !boarding &&
+    !touchdown &&
     document.pointerLockElement === renderer.domElement &&
     !menu.isOpen &&
     !invPanel.isOpen();
@@ -996,7 +1155,7 @@ function updateMining(dt: number): void {
 }
 
 document.addEventListener('mousedown', (e) => {
-  if (document.pointerLockElement !== renderer.domElement || mode !== 'walk' || boarding) return;
+  if (document.pointerLockElement !== renderer.domElement || mode !== 'walk' || boarding || touchdown) return;
   if (e.button === 0) lmbHeld = true;
   if (e.button === 2) placeTarget();
 });
@@ -1059,26 +1218,32 @@ renderer.setAnimationLoop(() => {
   const sub = dt / steps;
   // ESC-Menü pausiert die Simulation; Streaming/Rendering laufen weiter.
   if (!menu.isOpen) {
-    if (boarding) {
-      // Während des Einsteigens bewegt sich niemand.
+    if (boarding || touchdown) {
+      // Während Einsteigen, Landen und Aussteigen bewegt sich niemand.
     } else if (mode === 'walk') {
       for (let i = 0; i < steps; i++) walker.update(sub, input);
     } else {
       for (let i = 0; i < steps; i++) flight.update(sub, flightInput);
-      if (flight.landed) disembark();
+      if (flight.wantsLanding) {
+        flight.wantsLanding = false;
+        tryLand();
+      }
     }
   }
   if (mode === 'walk') walker.applyToCamera(camera);
   else flight.applyToCamera(camera);
   if (boarding) updateBoarding(dt);
-  if (!boarding) {
-    // Am Ende der Animation wurde gerade gestartet: Kamera aus dem Flugzustand setzen.
+  if (touchdown) updateTouchdown(dt);
+  if (!boarding && !touchdown) {
+    // Am Ende einer Animation wechselte gerade der Modus: Kamera neu setzen.
     if (mode === 'flight') flight.applyToCamera(camera);
+    else walker.applyToCamera(camera);
+    updateFlightRig(dt);
     updateView(dt);
   }
-  cockpit.show(mode === 'flight' && !thirdPerson);
+  cockpit.show(mode === 'flight' && !thirdPerson && !touchdown);
   boardPrompt.style.display =
-    mode === 'walk' && !boarding && !menu.isOpen && !invPanel.isOpen() && distanceToShip() <= BOARD_REACH_M
+    mode === 'walk' && !boarding && !touchdown && !menu.isOpen && !invPanel.isOpen() && distanceToShip() <= BOARD_REACH_M
       ? 'block'
       : 'none';
 
@@ -1098,6 +1263,8 @@ renderer.setAnimationLoop(() => {
   onboardLastPos.copy(walker.position);
   const alt = active.altitude;
   manager.update(active.position);
+  // Heightfield-LOD: Quadtree-Auswahl nach Kameradistanz (planet-lokal).
+  planet.updateLod(active.position);
   fade.uVoxelFade.value = voxelFade(alt);
   // Ganz ausgeblendet: Zeichenaufrufe sparen (neu geladene Chunks verwirft der Shader).
   blockMaterial.visible = fade.uVoxelFade.value > 0;
@@ -1131,7 +1298,7 @@ renderer.setAnimationLoop(() => {
   fog.far = params.has('nofog') ? 1e9 + 1 : 205 * fogScale;
 
   updateMining(dt);
-  flightHud.update(mode === 'flight' && !menu.isOpen, flight.altitude, flight.velocity.length(), flight.approach);
+  flightHud.update(mode === 'flight' && !menu.isOpen && !touchdown, flight.altitude, flight.velocity.length(), flight.approach, landingOk);
   invUi.render(inv);
   invUi.tick(performance.now());
   updateScanPointer();

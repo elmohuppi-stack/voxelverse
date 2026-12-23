@@ -45,6 +45,10 @@ export class Flight {
   pitch = 0;
   approach = false;
   landed = false;
+  /** > 0: nie von selbst aufsetzen, sondern in dieser Höhe schweben (das Spiel landet dann). */
+  hoverAlt = 0;
+  /** Wird gesetzt, wenn in Schwebehöhe gelandet werden soll; der Aufrufer setzt es zurück. */
+  wantsLanding = false;
 
   private readonly targetDir = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -71,6 +75,7 @@ export class Flight {
     this.pitch = -0.9;
     this.approach = false;
     this.landed = false;
+    this.wantsLanding = false;
     initEast(this.position, this.east);
   }
 
@@ -82,6 +87,7 @@ export class Flight {
     this.pitch = pitch;
     this.approach = false;
     this.landed = false;
+    this.wantsLanding = false;
     initEast(this.position, this.east);
   }
 
@@ -108,6 +114,18 @@ export class Flight {
       }
     }
     this.updateFree(dt, input);
+    if (this.hoverAlt > 0 && this.holdHover(dt) && input.down) this.wantsLanding = true;
+  }
+
+  /** Sanft auf Schwebehöhe halten. Beim Steigen (Start) greift das nicht. */
+  private holdHover(dt: number): boolean {
+    const dir = this.tmp.copy(this.position).normalize();
+    const low = this.groundRadiusAt(dir) + this.hoverAlt - this.position.length();
+    const vRad = this.velocity.dot(dir);
+    if (low < -0.05 || vRad > 0.5) return false;
+    if (low > 0) this.position.addScaledVector(dir, Math.min(low, 6 * dt));
+    if (vRad < 0) this.velocity.addScaledVector(dir, -vRad);
+    return true;
   }
 
   applyToCamera(camera: THREE.PerspectiveCamera): void {
@@ -182,6 +200,19 @@ export class Flight {
     this.position.addScaledVector(dir, -descent * dt);
     this.velocity.copy(dir).multiplyScalar(-descent);
     this.aimAtTarget(dt, alt);
+    if (this.hoverAlt > 0) {
+      const now = this.tmp.copy(this.position).normalize();
+      const floor = this.groundRadiusAt(now) + this.hoverAlt;
+      if (this.position.length() <= floor) {
+        this.position.copy(now).multiplyScalar(floor);
+        this.velocity.set(0, 0, 0);
+        if (now.distanceTo(this.targetDir) * this.planetRadius < 0.5) {
+          this.approach = false;
+          this.wantsLanding = true;
+        }
+      }
+      return;
+    }
     this.checkTouchdown();
   }
 
@@ -211,6 +242,7 @@ export class Flight {
   }
 
   private checkTouchdown(): void {
+    if (this.hoverAlt > 0) return;
     const dir = this.tmp.copy(this.position).normalize();
     const groundR = this.groundRadiusAt(dir);
     const vRad = this.velocity.dot(dir);

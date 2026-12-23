@@ -1,6 +1,7 @@
 /** Kleine Cockpit-Anzeige im Flug: Höhe, Tempo, Tasten. */
 export interface FlightHud {
-  update(visible: boolean, altitude: number, speed: number, approach: boolean): void;
+  /** `landing`: passt die Stelle darunter? null = zu hoch, um es zu sagen. */
+  update(visible: boolean, altitude: number, speed: number, approach: boolean, landing: boolean | null): void;
 }
 
 export function createFlightHud(root: HTMLElement): FlightHud {
@@ -13,14 +14,19 @@ export function createFlightHud(root: HTMLElement): FlightHud {
   values.style.fontWeight = '700';
   const keys = document.createElement('div');
   keys.style.opacity = '0.75';
-  el.append(values, keys);
+  const site = document.createElement('div');
+  site.style.fontWeight = '700';
+  el.append(values, site, keys);
   root.append(el);
   return {
-    update(visible, altitude, speed, approach) {
+    update(visible, altitude, speed, approach, landing) {
       el.style.display = visible ? 'block' : 'none';
       if (!visible) return;
       const alt = altitude >= 1000 ? `${(altitude / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(altitude))} m`;
       values.textContent = `Höhe ${alt} · Tempo ${Math.round(speed)} m/s${approach ? ' · Autolandung' : ''}`;
+      site.style.display = landing === null ? 'none' : 'block';
+      site.style.color = landing ? '#7dff9a' : '#ff6b5a';
+      site.textContent = landing ? 'Landen: passt' : 'Landen: zu uneben';
       keys.textContent = 'W/S Schub · Space/Shift hoch/runter · L hier landen · B zur Basis · E aussteigen';
     },
   };

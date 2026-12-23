@@ -3,8 +3,8 @@ import { mulberry32 } from '../core/rng';
 import { groundRadius, type Terrain } from './terrain';
 
 /**
- * S1-Sichtprüfung: Orientierungspunkte um den Spawn, damit Bewegung
- * auf der sonst merkmalslosen Heightfield-Fläche sichtbar wird.
+ * Felsen um den Spawn: Orientierung auf dem glatten Heightfield, solange
+ * dort noch keine Voxel stehen.
  */
 export interface LandmarkHandle {
   group: THREE.Group;
@@ -17,8 +17,6 @@ export function buildLandmarks(
   planetRadius: number,
   spawnDir: THREE.Vector3,
   seed: number,
-  /** Voxel-Oberfläche (planet-lokal); Pad/Beacon sollen auf Blöcken sitzen, nicht im Heightfield. */
-  groundAt: (dir: THREE.Vector3) => number,
 ): LandmarkHandle {
   const group = new THREE.Group();
   const rng = mulberry32(seed ^ 0x51ab);
@@ -29,11 +27,6 @@ export function buildLandmarks(
 
   const dirAt = (a: number, b: number): THREE.Vector3 =>
     up.clone().addScaledVector(east, a / planetRadius).addScaledVector(north, b / planetRadius).normalize();
-
-  const place = (obj: THREE.Object3D, dir: THREE.Vector3, lift: number): void => {
-    obj.position.copy(dir).multiplyScalar(groundAt(dir) + lift);
-    obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-  };
 
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8f93, roughness: 1 });
@@ -53,20 +46,6 @@ export function buildLandmarks(
     rocks.setMatrixAt(i, m);
   }
   group.add(rocks);
-
-  const beacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.25, 0.35, 9, 8),
-    new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5500, emissiveIntensity: 0.7 }),
-  );
-  place(beacon, up, 4.5);
-  group.add(beacon);
-
-  const pad = new THREE.Mesh(
-    new THREE.CylinderGeometry(4, 4, 0.3, 24),
-    new THREE.MeshStandardMaterial({ color: 0x3c4048, roughness: 0.9 }),
-  );
-  place(pad, up, 0.15);
-  group.add(pad);
 
   return { group, rocks };
 }

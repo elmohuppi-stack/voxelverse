@@ -28,11 +28,13 @@ function sharedMaterials() {
 type Shared = ReturnType<typeof sharedMaterials>;
 
 interface ShipParts {
+  upper: Group;
   pods: Group[];
   flames: Mesh[];
   gear: Group[];
   canopy: Group;
   canopyLift: number;
+  drops?: readonly number[];
   /** weitere Teile aus dem Entwurf (Kanzel, Lichter, Gesicht), hier nicht animiert */
   [other: string]: unknown;
 }
@@ -147,7 +149,7 @@ function cockpit(dark: Material, m: Shared, parent: Object3D, seatY: number, das
   }
 }
 
-function buildRay(upper: Group, m: Shared): ShipParts {
+function buildRay(upper: Group, m: Shared): Omit<ShipParts, 'upper'> {
   const hull = toon({ color: 0xf0ebe0 });
   const teal = toon({ color: 0x3f9f97 });
   const deep = toon({ color: 0x2d6f73 });
@@ -230,20 +232,39 @@ export function buildShipMesh(): Group {
   const upper = new Group();
   upper.scale.setScalar(SHIP_SCALE);
   root.add(upper);
-  root.userData[PARTS] = buildRay(upper, sharedMaterials());
+  root.userData[PARTS] = { ...buildRay(upper, sharedMaterials()), upper };
   setShipFlying(root, false, 0);
   return root;
 }
 
 /** Am Boden: Beine ausgefahren, Triebwerke nach unten, aus. Im Flug: eingezogen, nach hinten, Flammen. */
 export function setShipFlying(mesh: Object3D, flying: boolean, throttle: number): void {
+  setShipRig(mesh, flying ? 0 : 1, flying ? 0 : 1, flying ? throttle : null);
+}
+
+/**
+ * Zwischenstellungen für Sinkflug und Landung. `pods`/`gear`: 0 Flug, 1 Stand.
+ * `throttle` null = Triebwerke aus. `drops`: Zusatzlänge je Bein in Metern.
+ */
+export function setShipRig(mesh: Object3D, pods: number, gear: number, throttle: number | null, drops?: readonly number[], sink = 0): void {
   const p = mesh.userData[PARTS] as ShipParts;
-  for (const pod of p.pods) pod.rotation.x = flying ? 0 : -Math.PI / 2;
-  for (const g of p.gear) g.visible = !flying;
-  for (const f of p.flames) {
-    f.visible = flying;
-    f.scale.set(0.6 + throttle * 0.5, 0.4 + throttle * 1.2, 0.6 + throttle * 0.5);
-  }
+  for (const pod of p.pods) pod.rotation.x = (-Math.PI / 2) * pods;
+  const legM = (CENTRE_Y - 0.45) * SHIP_SCALE;
+  if (drops) p.drops = drops;
+  // Einfedern: Rumpf sackt, die Beine werden um dasselbe Stück kürzer.
+  p.upper.position.y = -sink;
+  p.gear.forEach((g, i) => {
+    g.visible = gear > 0.02;
+    g.scale.y = Math.max(0.02, gear) * (1 + ((p.drops?.[i] ?? 0) - sink) / legM);
+  });
+  const time = performance.now() / 1000;
+  p.flames.forEach((f, i) => {
+    f.visible = throttle !== null && throttle > 0.01;
+    const t = throttle ?? 0;
+    // leichtes Flackern, in jeder Düse etwas anders
+    const flicker = 1 + Math.sin(time * 37 + i * 2.1) * 0.08 + Math.sin(time * 23 + i) * 0.06;
+    f.scale.set(0.6 + t * 0.5, (0.4 + t * 1.2) * flicker, 0.6 + t * 0.5);
+  });
 }
 
 /** Kanzel öffnen (0 zu, 1 offen). */
