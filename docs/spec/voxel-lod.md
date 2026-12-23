@@ -1,6 +1,6 @@
 # VOXELVERSE – Voxel-LOD-Ring (2/4/8 m) · Plan
 
-**Status:** Schritte 1–4 umgesetzt, aber noch nicht im Spiel verdrahtet (Stand 2026-12-23). Schritt 1–2: Mesher- und Worker-Blockgröße. Schritt 3–4: `ChunkManager` mit Schritt und Radiusband, Protokoll ohne Edit-Stand für grobe Ebenen. Schritt 5: Nähte (Randsäulen über Kanten, Seitenwände). Schritt 6: `world/lodRings.ts` mit Bändern, Maskenabdeckung und Fog-Ende; in `main.ts` über `RINGS_ACTIVE = false` noch inaktiv, bis die Ringmanager laufen. Verdrahtung der Ringmanager und Browser-Abnahme (Schritt 7) fehlen.
+**Status (Stand 2026-12-23):** Alle sieben Schritte im Code, Ringmanager in `main.ts` verdrahtet (`RINGS_ACTIVE = true`). Browser: Ringe geladen, bei 200 m mit Ring-Debug sauberer Übergang Heightfield ↔ Ring an 232 m, Fein ↔ Ring nur indirekt geprüft (Fein-Ebene oberhalb 110 m ausgeblendet, unter 110 m verdeckt Gelände die Grenze). Entscheidungen mit Abweichungen siehe unten.
 **Kontext:** [konzept.md](../konzept.md) §4 (LOD 1/2/4/8 m) · [coordinates.md](./coordinates.md) §1, §3, §5 · [entwicklungsplan.md](../entwicklungsplan.md) Phase 2 · E5, E7, E20.
 
 ---
@@ -36,6 +36,14 @@ Jeder Schritt endet mit Tests grün und einem Commit auf einem eigenen Branch.
 5. **Nähte**: Skirts am Chunkrand zur gröberen Nachbarebene; Tests analog `planetMesh.test.ts` (Skirt-Vertex-Zahl, Richtung).
 6. **Maske und Fog** (`main.ts`, `core/maskMetric.ts`): `coveredRadius`/Maske/Fog auf den äußeren Ringradius. Tests: Maskenradius ≥ Abdeckung.
 7. **Browser-Abnahme**: Anflug aus dem Orbit, Blick über die Ringe, Sichtprüfung auf Lücken und Flackern, Frame-Zeit. Messung mit `popMetric`-Prinzip für Ebenenwechsel.
+
+## 3a. Abweichungen und Umsetzung (Stand 2026-12-23)
+
+- **L1 Innenrand:** Band 1 beginnt bei der Feinreichweite (232 m), nicht bei 200 m, damit Fein- und Ringmanager nicht überlappen (`world/lodRings.ts`, `FINE_OUTER_M`).
+- **Harte Grenzen statt Mittelpunkt-Auswahl:** Jedes Band verwirft Fragmente außerhalb seiner Sehnengrenzen im Shader (`world/bandHole.ts`). Die Chunk-Auswahl reicht eine halbe Chunk-Diagonale über die Grenze (`core/bandSelect.ts`), damit nichts fehlt. Ohne diese Maßnahme entstand Z-Fighting an den Grenzen (Befund im Ring-Debug).
+- **L7 Fade:** Ringe blenden **400–1000 m** aus, nicht wie die Voxel-Nähe bei 40–110 m (`ringFadeAt`). Das Heightfield nutzt innerhalb der Fein-Grenze den Voxel-Fade, außerhalb den Ring-Fade (`planetMesh.ts`, `fineChord`), damit im Anflug keine Lücke entsteht.
+- **Debug:** `?orbit=H&ringborder=M` richtet den Blick auf eine Bandgrenze, `?ringdebug` färbt die Bänder (rot 2 m, grün 4 m, blau 8 m). HUD-Zeile „Ringe“ zeigt geladene/gewünschte Chunks je Band. Taste **O** blendet die Checkliste aus.
+- **Offen:** Fein ↔ Ring bei unter 110 m aus Nahansicht; Speicher mit drei zusätzlichen Worker-Pools; Durchsatztests im Vollauf zeitweise über dem 5-s-Timeout (laufen einzeln grün). Merge nach `main` steht aus.
 
 ## 4. Risiken
 
