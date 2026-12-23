@@ -24,6 +24,8 @@ export interface ChunkManagerOptions {
   outerM?: number;
 }
 const STREAM_MARGIN = CHUNK; // Überhang, damit die Fog-Grenze nie vor der Chunk-Grenze liegt
+/** Äußere Reichweite des Feinmanagers (m); der Voxel-LOD-Ring beginnt dort. */
+export const FINE_OUTER_M = VIEW_RADIUS_M + STREAM_MARGIN;
 const MAX_IN_FLIGHT = 6;
 const UPLOADS_PER_FRAME = 3;
 const SURFACE_MARGIN = 4; // Terrainvariation innerhalb einer Chunk-Säule
@@ -103,7 +105,7 @@ export class ChunkManager {
     this.step = opts.step ?? 1;
     this.span = CHUNK * this.step;
     this.innerM = opts.innerM ?? 0;
-    this.outerM = opts.outerM ?? VIEW_RADIUS_M + STREAM_MARGIN;
+    this.outerM = opts.outerM ?? FINE_OUTER_M;
     this.material =
       material ??
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });

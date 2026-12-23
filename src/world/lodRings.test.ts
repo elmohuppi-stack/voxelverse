@@ -9,11 +9,13 @@ import {
   ringCoveredM,
 } from './lodRings';
 import { maskRadii, coverageArcM } from '../core/maskMetric';
+import { FINE_OUTER_M } from '../voxel/manager';
 
 describe('Ring-Bänder', () => {
   it('lückenlos und mit 2/4/8 m aufsteigend', () => {
     expect(RING_BANDS.map((b) => b.step)).toEqual([2, 4, 8]);
-    expect(RING_BANDS[0].innerM).toBe(200);
+    expect(RING_BANDS[0].innerM).toBe(FINE_OUTER_M);
+    expect(RING_BANDS[0].innerM).toBeGreaterThan(200);
     for (let i = 1; i < RING_BANDS.length; i++) {
       expect(RING_BANDS[i].innerM).toBe(RING_BANDS[i - 1].outerM);
     }

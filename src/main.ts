@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { faceUVToDir } from './core/coordinates';
 import { maskRadii } from './core/maskMetric';
-import { RINGS_ACTIVE, fogFarBaseM, maskCoverageM } from './world/lodRings';
+import { RINGS_ACTIVE, RING_BANDS, fogFarBaseM, maskCoverageM } from './world/lodRings';
 import { FloatingOrigin, REBASE_THRESHOLD_M } from './core/floatingOrigin';
 import { createTerrain } from './world/terrain';
 import { buildPlanet } from './world/planetMesh';
@@ -30,7 +30,7 @@ import { Sounds } from './audio/sfx';
 import { ITEM_BLUEPRINT, STORY_LOGS, StoryProgress, storyLayout } from './game/story';
 import { Onboarding, stepsFor } from './game/onboarding';
 import { loadQuality, pixelRatioFor, saveQuality, type Quality } from './game/settings';
-import { createBackend, SyncBackend } from './voxel/chunkBackend';
+import { createBackend, SyncBackend, WorkerBackend } from './voxel/chunkBackend';
 import { createBlockAtlas } from './voxel/blockTextures';
 import { cellAt, columnDir } from './voxel/faceGrid';
 import { Walker, type WalkerInput } from './player/walker';
@@ -240,6 +240,18 @@ const backend = params.has('sync')
   ? new SyncBackend(seed, radius, preset.flat)
   : createBackend(seed, radius, preset.flat);
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
+// Voxel-LOD-Ring (2/4/8 m): je Band ein eigener Manager mit eigenem Backend, weil
+// ein Backend nur einen Rückruf hält. Worker-Pool klein, da die Ringe weniger Arbeit je Chunk haben.
+const ringManagers = RING_BANDS.map((band) => {
+  const ringBackend = params.has('sync') || typeof Worker === 'undefined'
+    ? new SyncBackend(seed, radius, preset.flat)
+    : new WorkerBackend(seed, radius, preset.flat, 1);
+  return new ChunkManager(world, world.grid, worldRoot, ringBackend, blockMaterial, {
+    step: band.step,
+    innerM: band.innerM,
+    outerM: band.outerM,
+  });
+});
 // Voxel-Kollision: Wände, Stufen (≤ 1 Block), Decken und Stütze unter Tunneln.
 const sounds = new Sounds();
 const walker = new Walker((dir) => world.groundRadiusAt(dir), radius, spawnDir, {
@@ -1264,6 +1276,7 @@ renderer.setAnimationLoop(() => {
   onboardLastPos.copy(walker.position);
   const alt = active.altitude;
   manager.update(active.position);
+  if (RINGS_ACTIVE) for (const m of ringManagers) m.update(active.position);
   // Heightfield-LOD: Quadtree-Auswahl nach Kameradistanz (planet-lokal).
   planet.updateLod(active.position);
   fade.uVoxelFade.value = voxelFade(alt);

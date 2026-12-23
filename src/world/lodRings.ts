@@ -6,6 +6,7 @@
  * Bogenmetern des Planeten (wie `patchDistance` im Heightfield).
  */
 import { CHUNK } from '../voxel/faceGrid';
+import { FINE_OUTER_M } from '../voxel/manager';
 
 export interface RingBand {
   /** Blockgröße in Metern (Schrittweite des Mesh-Gitters). */
@@ -14,9 +15,13 @@ export interface RingBand {
   outerM: number;
 }
 
-/** Ring 1 bis 3; Übergänge bei 200 / 320 / 500 / 800 m (Entscheidung L1). */
+/**
+ * Ring 1 bis 3. L1 nennt 200 m als Beginn; der innere Rand liegt aber bei der
+ * Feinreichweite (FINE_OUTER_M, 232 m), sonst überlappen beide Manager zwischen
+ * 200 und 232 m. Übergänge danach bei 320 / 500 / 800 m.
+ */
 export const RING_BANDS: readonly RingBand[] = [
-  { step: 2, innerM: 200, outerM: 320 },
+  { step: 2, innerM: FINE_OUTER_M, outerM: 320 },
   { step: 4, innerM: 320, outerM: 500 },
   { step: 8, innerM: 500, outerM: 800 },
 ];
@@ -25,7 +30,7 @@ export const RING_BANDS: readonly RingBand[] = [
  * Schalter für die Verdrahtung in main.ts. Bleibt `false`, bis die Ringmanager
  * laufen (Schritt 7); davor würde eine erweiterte Maske ein Loch erzeugen.
  */
-export const RINGS_ACTIVE = false;
+export const RINGS_ACTIVE = true;
 
 /** Äußerer Rand des Rings in Metern. */
 export const RING_OUTER_M = RING_BANDS[RING_BANDS.length - 1].outerM;
