@@ -41,7 +41,8 @@ Jeder Schritt endet mit Tests grün und einem Commit auf einem eigenen Branch.
 
 - **L1 Innenrand:** Band 1 beginnt bei der Feinreichweite (232 m), nicht bei 200 m, damit Fein- und Ringmanager nicht überlappen (`world/lodRings.ts`, `FINE_OUTER_M`).
 - **Harte Grenzen statt Mittelpunkt-Auswahl:** Jedes Band verwirft Fragmente außerhalb seiner Sehnengrenzen im Shader (`world/bandHole.ts`). Die Chunk-Auswahl reicht eine halbe Chunk-Diagonale über die Grenze (`core/bandSelect.ts`), damit nichts fehlt. Ohne diese Maßnahme entstand Z-Fighting an den Grenzen (Befund im Ring-Debug).
-- **L7 Fade:** Ringe blenden **400–1000 m** aus, nicht wie die Voxel-Nähe bei 40–110 m (`ringFadeAt`). Das Heightfield nutzt innerhalb der Fein-Grenze den Voxel-Fade, außerhalb den Ring-Fade (`planetMesh.ts`, `fineChord`), damit im Anflug keine Lücke entsteht.
+- **L7 Fade:** Ringe blenden wie die 1-m-Blöcke bei **40–110 m** aus; darüber zeigt allein das Heightfield den Planeten. Der frühere Ring-Fade bei 400–1000 m ergab einen groben Blockring um ein glattes Zentrum.
+- **Maske:** richtet sich nach den geladenen Chunks (`maskCoverageM`); ein Ring zählt erst, wenn alles innerhalb seines Innenrands gemesht ist. So entstehen beim Fliegen keine Löcher zum Himmel.
 - **Debug:** `?orbit=H&ringborder=M` richtet den Blick auf eine Bandgrenze, `?ringdebug` färbt die Bänder (rot 2 m, grün 4 m, blau 8 m). HUD-Zeile „Ringe“ zeigt geladene/gewünschte Chunks je Band. Taste **O** blendet die Checkliste aus.
 - **Offen:** Fein ↔ Ring bei unter 110 m aus Nahansicht; Speicher mit drei zusätzlichen Worker-Pools; Durchsatztests im Vollauf zeitweise über dem 5-s-Timeout (laufen einzeln grün). Merge nach `main` steht aus.
 

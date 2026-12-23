@@ -259,10 +259,6 @@ export function buildPlanet(
   zone?: ZoneUniforms,
   /** Anteil der Voxel im Nahbereich (voxelFade); ohne Angabe maskiert die Kugel voll. */
   fade: FadeUniforms = { uVoxelFade: { value: 1 } },
-  /** Fade der Ringe (außerhalb von `fineChord`); ohne Angabe wie der Voxel-Fade. */
-  ringFade: FadeUniforms = fade,
-  /** Sehnenradius der Fein-Ebene: innen gilt voxelFade, außen ringFade. */
-  fineChord: { value: number } = { value: Infinity },
 ): PlanetHandle {
   const group = new THREE.Group();
   const maskUniforms = {
@@ -288,8 +284,6 @@ export function buildPlanet(
     shader.uniforms.uRadius = maskUniforms.uRadius;
     shader.uniforms.uBlendRing = maskUniforms.uBlendRing;
     shader.uniforms.uVoxelFade = fade.uVoxelFade;
-    shader.uniforms.uRingFade = ringFade.uVoxelFade;
-    shader.uniforms.uFineChord = fineChord;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -313,11 +307,11 @@ export function buildPlanet(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenter;\nuniform float uMaskRadius;\nuniform float uVoxelFade;\nuniform float uRingFade;\nuniform float uFineChord;\n' + DITHER_GLSL,
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenter;\nuniform float uMaskRadius;\nuniform float uVoxelFade;\n' + DITHER_GLSL,
       )
       .replace(
         'void main() {',
-        'void main() {\n\tfloat maskD = distance(vWorldPos, uMaskCenter);\n\tfloat fadeHere = maskD < uFineChord ? uVoxelFade : uRingFade;\n\tif (maskD < uMaskRadius && fadeDither() < fadeHere) discard;',
+        'void main() {\n\tfloat maskD = distance(vWorldPos, uMaskCenter);\n\tif (maskD < uMaskRadius && fadeDither() < uVoxelFade) discard;',
       );
   };
   if (zone) applyZoneOverlay(material, zone);

@@ -5,7 +5,6 @@
  * Die Bänder sind planar-unabhängig und beschreiben den Abstand zum Spieler in
  * Bogenmetern des Planeten (wie `patchDistance` im Heightfield).
  */
-import { CHUNK } from '../voxel/faceGrid';
 import { FINE_OUTER_M } from '../voxel/manager';
 import { arcToChordM } from '../core/maskMetric';
 
@@ -42,23 +41,18 @@ export const FOG_FAR_NO_RING_M = 205;
 export const FOG_FAR_RING_M = RING_OUTER_M;
 
 /**
- * Planarer Abstand (m) bis zu dem der größte Ring lückenlos Chunks liefert.
- * Gleiche Konvention wie `ChunkManager.coveredRadius`: Säulen werden nach ihrem
- * Mittelpunkt gewählt, also fehlt ein halber Chunk-Diagonalwert am Rand.
+ * Abdeckungsradius für die Heightfield-Maske aus den tatsächlich geladenen Chunks
+ * (planare Meter). Ein Ring zählt erst, wenn alles innerhalb seines Innenrands
+ * gemesht ist; sonst würde die Maske Loch bis zum Himmel zeigen, solange beim
+ * Fliegen noch gestreamt wird. `ringCovered` in der Reihenfolge von `RING_BANDS`.
  */
-export function ringCoveredM(): number {
-  const outer = RING_BANDS[RING_BANDS.length - 1];
-  const span = CHUNK * outer.step;
-  return Math.max(0, outer.outerM - span * Math.SQRT1_2);
-}
-
-/**
- * Abdeckungsradius für die Heightfield-Maske. Ohne aktiven Ring zählt nur die
- * Feinabdeckung; mit Ring wird die größere Abdeckung genommen, damit die Maske
- * nie über die tatsächlich gemeshte Voxelfläche hinausragt.
- */
-export function maskCoverageM(fineCoveredM: number, ringsActive: boolean): number {
-  return ringsActive ? Math.max(fineCoveredM, ringCoveredM()) : fineCoveredM;
+export function maskCoverageM(fineCoveredM: number, ringCovered: readonly number[]): number {
+  let covered = fineCoveredM;
+  for (let i = 0; i < ringCovered.length; i++) {
+    if (covered < RING_BANDS[i].innerM - 0.5) break;
+    covered = Math.max(covered, ringCovered[i]);
+  }
+  return covered;
 }
 
 /** Fog-Ende (Basiswert vor Höhenskalierung). */
@@ -80,14 +74,4 @@ export function bandHoleRanges(planetRadius: number): {
     fine: { inner: 0, outer: chord(FINE_OUTER_M) },
     bands: RING_BANDS.map((b) => ({ inner: chord(b.innerM), outer: chord(b.outerM) })),
   };
-}
-
-/** Ring-Fade: voll sichtbar bis RING_FULL_ALT_M, ausgeblendet ab RING_HIDDEN_ALT_M. */
-export const RING_FULL_ALT_M = 400;
-export const RING_HIDDEN_ALT_M = 1000;
-
-/** Sichtbarkeit der Ringe (1 = voll) bei gegebener Höhe; gleiche Kurve wie der Voxel-Fade. */
-export function ringFadeAt(altitudeM: number): number {
-  const t = Math.min(1, Math.max(0, (altitudeM - RING_FULL_ALT_M) / (RING_HIDDEN_ALT_M - RING_FULL_ALT_M)));
-  return 1 - t * t * (3 - 2 * t);
 }
