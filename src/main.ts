@@ -1346,6 +1346,12 @@ renderer.setAnimationLoop(() => {
       genMaxMs: ms.genMaxMs,
       builtPerSec: ms.builtPerSec,
       viewRadius: VIEW_RADIUS_M,
+      rings: ringManagers
+        .map((m, i) => {
+          const s = m.stats();
+          return `${RING_BANDS[i].step} m ${s.loaded}/${s.wanted}`;
+        })
+        .join('  ·  '),
       maskRadius,
       maskArcM: mask.arcM,
     },
