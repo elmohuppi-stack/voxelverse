@@ -242,11 +242,16 @@ const backend = params.has('sync')
 const manager = new ChunkManager(world, world.grid, worldRoot, backend, blockMaterial);
 // Voxel-LOD-Ring (2/4/8 m): je Band ein eigener Manager mit eigenem Backend, weil
 // ein Backend nur einen Rückruf hält. Worker-Pool klein, da die Ringe weniger Arbeit je Chunk haben.
-const ringManagers = RING_BANDS.map((band) => {
+const RING_DEBUG_COLORS = [0xff2030, 0x20e040, 0x2060ff];
+const ringManagers = RING_BANDS.map((band, i) => {
   const ringBackend = params.has('sync') || typeof Worker === 'undefined'
     ? new SyncBackend(seed, radius, preset.flat)
     : new WorkerBackend(seed, radius, preset.flat, 1);
-  return new ChunkManager(world, world.grid, worldRoot, ringBackend, blockMaterial, {
+  // Debug ?ringdebug: Ringbänder in Einfarbig statt Terrain, damit Bandgrenzen sichtbar sind.
+  const ringMaterial = params.has('ringdebug')
+    ? new THREE.MeshBasicMaterial({ color: RING_DEBUG_COLORS[i % RING_DEBUG_COLORS.length] })
+    : blockMaterial;
+  return new ChunkManager(world, world.grid, worldRoot, ringBackend, ringMaterial, {
     step: band.step,
     innerM: band.innerM,
     outerM: band.outerM,
