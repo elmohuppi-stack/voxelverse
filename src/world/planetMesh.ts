@@ -6,6 +6,7 @@ import { applyZoneOverlay, type ZoneUniforms } from './zoneOverlay';
 import {
   cellSizeM,
   patchId,
+  patchMorph,
   patchUV,
   PATCH_CELLS,
   rootPatches,
@@ -152,6 +153,33 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
     }
   }
 
+  // Grobes Gitter der Elternstufe (CDLOD-Morph): gerade Gitterpunkte bleiben, ungerade
+  // werden zum Mittel ihrer geraden Nachbarn entlang der ungeraden Achse.
+  const coarse = new Float32Array(n * n * 3);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const idx = j * n + i;
+      const oddI = i % 2 === 1;
+      const oddJ = j % 2 === 1;
+      const nb: number[] = oddI && oddJ
+        ? [(j - 1) * n + i - 1, (j - 1) * n + i + 1, (j + 1) * n + i - 1, (j + 1) * n + i + 1]
+        : oddI
+          ? [j * n + i - 1, j * n + i + 1]
+          : oddJ
+            ? [(j - 1) * n + i, (j + 1) * n + i]
+            : [];
+      for (let c = 0; c < 3; c++) {
+        if (nb.length === 0) {
+          coarse[idx * 3 + c] = positions[idx * 3 + c];
+        } else {
+          let s = 0;
+          for (const q of nb) s += positions[q * 3 + c];
+          coarse[idx * 3 + c] = s / nb.length;
+        }
+      }
+    }
+  }
+
   const indices: number[] = [];
   for (let j = 0; j < C; j++) {
     for (let i = 0; i < C; i++) {
@@ -182,6 +210,7 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
   const allPos: number[] = Array.from(positions);
   const allNrm: number[] = Array.from(normals);
   const allCol: number[] = Array.from(colors);
+  const allCoarse: number[] = Array.from(coarse);
   for (const edge of edges) {
     const map = new Map<number, number>();
     for (const g of edge) {
@@ -194,6 +223,10 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
       allPos.push(dx * r, dy * r, dz * r);
       allNrm.push(normals[g * 3], normals[g * 3 + 1], normals[g * 3 + 2]);
       allCol.push(colors[g * 3], colors[g * 3 + 1], colors[g * 3 + 2]);
+      // Skirt-Vertex folgt dem Morph seines Gitterpunkts mit gleichem Versatz.
+      for (let c = 0; c < 3; c++) {
+        allCoarse.push(coarse[g * 3 + c] + (allPos[newIdx * 3 + c] - positions[g * 3 + c]));
+      }
     }
     for (let e = 0; e < edge.length - 1; e++) {
       const a = edge[e];
@@ -208,6 +241,8 @@ export function buildPatchGeometry(k: PatchKey, terrain: Terrain, radius: number
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(allPos), 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(allCol), 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(allNrm), 3));
+  geometry.setAttribute('coarsePos', new THREE.BufferAttribute(new Float32Array(allCoarse), 3));
+  geometry.setAttribute('morphK', new THREE.BufferAttribute(new Float32Array(allPos.length / 3), 1));
   geometry.setIndex(indices);
   return geometry;
 }
@@ -252,14 +287,16 @@ export function buildPlanet(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenterLocal;\nuniform float uRadius;\nuniform float uBlendRing;\nuniform float uMaskRadius;',
+        '#include <common>\nvarying vec3 vWorldPos;\nuniform vec3 uMaskCenterLocal;\nuniform float uRadius;\nuniform float uBlendRing;\nuniform float uMaskRadius;\nattribute vec3 coarsePos;\nattribute float morphK;',
       )
       .replace(
         '#include <begin_vertex>',
         // Stitching: außerhalb der Maske Radialhöhe von Block-Oberkante−ε (bündig
         // mit Voxel-Top am Mask-Rand) über einen Ring auf die glatte Höhe blenden →
         // die 1-m-Treppenstufe am Patch-Rand wird zur flachen Rampe (kein Karomuster).
+        // Geomorph: vor dem Stitching auf das grobe Gitter der Elternstufe blenden.
         '#include <begin_vertex>\n' +
+          'transformed = mix(transformed, coarsePos, morphK);\n' +
           'float zh = length(transformed) - uRadius;\n' +
           'float zd = distance(transformed, uMaskCenterLocal);\n' +
           'float zblend = smoothstep(uMaskRadius, uMaskRadius + uBlendRing, zd);\n' +
@@ -281,7 +318,7 @@ export function buildPlanet(
 
   // Patch-Cache: Meshes bleiben nach dem Verlassen der Auswahl erhalten, bis das
   // Budget sie verwirft. `visible` ist immer eine gültige Zerlegung der Kugel.
-  const cache = new Map<string, { mesh: THREE.Mesh; used: number }>();
+  const cache = new Map<string, { key: PatchKey; mesh: THREE.Mesh; used: number; morph: number }>();
   let visible = new Set<string>();
   let frame = 0;
 
@@ -289,7 +326,16 @@ export function buildPlanet(
     const mesh = new THREE.Mesh(buildPatchGeometry(k, terrain, planetRadius), material);
     mesh.visible = false;
     group.add(mesh);
-    cache.set(patchId(k), { mesh, used: frame });
+    cache.set(patchId(k), { key: k, mesh, used: frame, morph: 0 });
+  };
+
+  /** Setzt den Morph eines Patches; nur bei merklicher Änderung neu hochladen. */
+  const setMorph = (entry: { mesh: THREE.Mesh; morph: number }, m: number): void => {
+    if (Math.abs(m - entry.morph) < 0.002) return;
+    entry.morph = m;
+    const attr = entry.mesh.geometry.getAttribute('morphK') as THREE.BufferAttribute;
+    attr.array.fill(m);
+    attr.needsUpdate = true;
   };
 
   for (const k of rootPatches()) {
@@ -339,6 +385,12 @@ export function buildPlanet(
         addPatch(k);
         built++;
       }
+      // Morph für alle sichtbaren und gewünschten Patches aktualisieren (auch bei
+      // unvollständigem Aufbau, damit der laufende Übergang weiterläuft).
+      for (const k of desired) {
+        const e = cache.get(patchId(k));
+        if (e) setMorph(e, patchMorph(k, camLocal, planetRadius));
+      }
       if (!complete) return;
 
       // Alle gewünschten Patches stehen bereit → atomar umschalten.
@@ -349,7 +401,10 @@ export function buildPlanet(
           if (e) e.mesh.visible = false;
         }
       }
-      for (const id of next) cache.get(id)!.mesh.visible = true;
+      for (const id of next) {
+        const e = cache.get(id)!;
+        e.mesh.visible = true;
+      }
       visible = next;
       evict(next);
     },

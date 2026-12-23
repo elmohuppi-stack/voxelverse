@@ -51,3 +51,23 @@ describe('buildPlanet updateLod', () => {
     expect(shown).toBe(desired);
   });
 });
+
+describe('Geomorph-Gitter', () => {
+  it('gerade Gitterpunkte bleiben, ungerade liegen auf dem Mittel ihrer Nachbarn', () => {
+    const terrain = createTerrain(1337, true);
+    const geo = buildPatchGeometry(rootPatches()[0], terrain, R);
+    const n = PATCH_CELLS + 1;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const coarse = geo.getAttribute('coarsePos') as THREE.BufferAttribute;
+    const at = (a: THREE.BufferAttribute, i: number, j: number) => new THREE.Vector3().fromBufferAttribute(a, j * n + i);
+    // Gerade/gerade: identisch.
+    expect(at(coarse, 2, 4).distanceTo(at(pos, 2, 4))).toBeLessThan(1e-3);
+    // Ungerade i: Mittel der geraden Nachbarn (i-1, i+1) bei gleichem j.
+    const mid = at(pos, 2, 4).add(at(pos, 4, 4)).multiplyScalar(0.5);
+    expect(at(coarse, 3, 4).distanceTo(mid)).toBeLessThan(1e-3);
+    // Ungerade/ungerade: Mittel der vier geraden Eckpunkte.
+    const quad = at(pos, 2, 2).add(at(pos, 4, 2)).add(at(pos, 2, 4)).add(at(pos, 4, 4)).multiplyScalar(0.25);
+    expect(at(coarse, 3, 3).distanceTo(quad)).toBeLessThan(1e-3);
+    expect(geo.getAttribute('morphK').count).toBe(pos.count);
+  });
+});
