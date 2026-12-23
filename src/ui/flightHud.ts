@@ -1,7 +1,7 @@
 /** Kleine Cockpit-Anzeige im Flug: Höhe, Tempo, Tasten. */
 export interface FlightHud {
   /** `landing`: passt die Stelle darunter? null = zu hoch, um es zu sagen. */
-  update(visible: boolean, altitude: number, speed: number, approach: boolean, landing: boolean | null): void;
+  update(visible: boolean, altitude: number, speed: number, approach: boolean, landing: boolean | null, braking?: boolean): void;
 }
 
 export function createFlightHud(root: HTMLElement): FlightHud {
@@ -19,11 +19,11 @@ export function createFlightHud(root: HTMLElement): FlightHud {
   el.append(values, site, keys);
   root.append(el);
   return {
-    update(visible, altitude, speed, approach, landing) {
+    update(visible, altitude, speed, approach, landing, braking) {
       el.style.display = visible ? 'block' : 'none';
       if (!visible) return;
       const alt = altitude >= 1000 ? `${(altitude / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(altitude))} m`;
-      values.textContent = `Höhe ${alt} · Tempo ${Math.round(speed)} m/s${approach ? ' · Autolandung' : ''}`;
+      values.textContent = `Höhe ${alt} · Tempo ${Math.round(speed)} m/s${approach ? ' · Autolandung' : ''}${braking ? ' · gebremst, Gelände lädt' : ''}`;
       site.style.display = landing === null ? 'none' : 'block';
       site.style.color = landing ? '#7dff9a' : '#ff6b5a';
       site.textContent = landing ? 'Landen: passt' : 'Landen: zu uneben';

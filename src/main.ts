@@ -22,6 +22,7 @@ import { Avatar } from './player/avatar';
 import { boardPose, exitPose } from './game/boarding';
 import { createCockpit } from './ui/cockpit';
 import { createFlightHud } from './ui/flightHud';
+import { brakeLimit } from './world/approachBrake';
 import { consumesOnPlace, modeSaveSuffix, parseGameMode } from './game/gameMode';
 import { relativeBearing, scanBlocks } from './game/scanner';
 import { createInventoryUi } from './ui/inventoryUi';
@@ -316,6 +317,10 @@ if (!ship.fromJSON(savedShip)) {
 }
 refreshShip();
 const flightHud = createFlightHud(document.body);
+/** Generation-Horizont: Vorausschau in Sekunden, gedeckelt in Metern. */
+const LEAD_S = 2;
+const LEAD_MAX_M = 150;
+const leadPos = new THREE.Vector3();
 
 // Perspektive: V wechselt zwischen 1. und 3. Person (zu Fuß und im Schiff).
 const VIEW_KEY = 'voxelverse-view';
@@ -1299,6 +1304,8 @@ renderer.setAnimationLoop(() => {
     } else if (mode === 'walk') {
       for (let i = 0; i < steps; i++) walker.update(sub, input);
     } else {
+      // Notbremse: fehlen beim Anflug Blöcke in der Nähe, langsamer fliegen.
+      flight.speedLimit = brakeLimit(manager.coveredRadius, flight.altitude);
       for (let i = 0; i < steps; i++) flight.update(sub, flightInput);
       if (flight.wantsLanding) {
         flight.wantsLanding = false;
@@ -1338,8 +1345,10 @@ renderer.setAnimationLoop(() => {
   }
   onboardLastPos.copy(walker.position);
   const alt = active.altitude;
-  manager.update(active.position);
-  if (RINGS_ACTIVE) for (const m of ringManagers) m.update(active.position);
+  // Generation-Horizont: im Flug zuerst bauen, wo das Schiff gleich ist.
+  const lead = mode === 'flight' ? flight.leadPoint(LEAD_S, LEAD_MAX_M, leadPos) : undefined;
+  manager.update(active.position, lead);
+  if (RINGS_ACTIVE) for (const m of ringManagers) m.update(active.position, lead);
   // Heightfield-LOD: Quadtree-Auswahl nach Kameradistanz (planet-lokal).
   planet.updateLod(active.position);
   fade.uVoxelFade.value = voxelFade(alt);
@@ -1384,7 +1393,7 @@ renderer.setAnimationLoop(() => {
   fog.far = params.has('nofog') ? 1e9 + 1 : fogFarBaseM(RINGS_ACTIVE) * fogScale;
 
   updateMining(dt);
-  flightHud.update(mode === 'flight' && !menu.isOpen && !touchdown, flight.altitude, flight.velocity.length(), flight.approach, landingOk);
+  flightHud.update(mode === 'flight' && !menu.isOpen && !touchdown, flight.altitude, flight.velocity.length(), flight.approach, landingOk, Number.isFinite(flight.speedLimit));
   invUi.render(inv);
   invUi.tick(performance.now());
   updateScanPointer();

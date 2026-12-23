@@ -252,3 +252,14 @@ describe('ChunkManager (Worker-Streaming)', () => {
     expect([...faces]).toContain(nb.face);
   });
 });
+
+describe('ChunkManager (Generation-Horizont)', () => {
+  it('baut auch am Vorausschau-Punkt früh, der Boden unter dem Spieler bleibt zuerst', () => {
+    const { manager, backend, world, pos } = setup();
+    const ahead = columnDir(world.grid, 2, 1150, 1000);
+    manager.update(pos, scale(ahead, RADIUS));
+    const cx = backend.requests.map((r) => r.coord.cx);
+    expect(cx).toContain(Math.floor(1000 / CHUNK));
+    expect(cx).toContain(Math.floor(1150 / CHUNK));
+  });
+});

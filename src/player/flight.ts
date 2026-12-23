@@ -49,6 +49,8 @@ export class Flight {
   hoverAlt = 0;
   /** Wird gesetzt, wenn in Schwebehöhe gelandet werden soll; der Aufrufer setzt es zurück. */
   wantsLanding = false;
+  /** Höchsttempo (m/s) der Notbremse beim Streaming; Steigen bleibt frei. */
+  speedLimit = Infinity;
 
   private readonly targetDir = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -188,10 +190,29 @@ export class Flight {
     if (input.up) this.wish.add(this.up);
     if (input.down) this.wish.sub(this.up);
     const maxSpeed = Math.max(MIN_SPEED, Math.min(MAX_SPEED, this.altitude * SPEED_PER_ALT));
-    if (this.wish.lengthSq() > 0) this.wish.normalize().multiplyScalar(maxSpeed);
+    if (this.wish.lengthSq() > 0) {
+      this.wish.normalize().multiplyScalar(maxSpeed);
+      this.brake(this.wish);
+    }
     this.velocity.lerp(this.wish, 1 - Math.exp(-RESPONSE * dt));
     this.position.addScaledVector(this.velocity, dt);
     this.checkTouchdown();
+  }
+
+  /** Seitwärts- und Sinktempo auf `speedLimit` kappen; Steigen bringt Abstand zum Gelände. */
+  private brake(v: THREE.Vector3): void {
+    const climb = Math.max(0, v.dot(this.up));
+    this.tmp.copy(v).addScaledVector(this.up, -climb);
+    const speed = this.tmp.length();
+    if (speed <= this.speedLimit) return;
+    v.copy(this.tmp.multiplyScalar(this.speedLimit / speed)).addScaledVector(this.up, climb);
+  }
+
+  /** Punkt, an dem das Schiff in `seconds` sein wird (höchstens `maxM` voraus). */
+  leadPoint(seconds: number, maxM: number, out: THREE.Vector3): THREE.Vector3 {
+    if (this.approach) out.copy(this.targetDir).multiplyScalar(this.position.length()).sub(this.position);
+    else out.copy(this.velocity).multiplyScalar(seconds);
+    return out.clampLength(0, maxM).add(this.position);
   }
 
   private updateApproach(dt: number): void {
@@ -202,13 +223,13 @@ export class Flight {
     this.desired.copy(this.targetDir).multiplyScalar(r).sub(this.position);
     const dist = this.desired.length();
     if (dist > 1e-9) {
-      const step = Math.min(dist * (1 - Math.exp(-APPROACH_CONVERGE * dt)), MAX_SPEED * dt);
+      const step = Math.min(dist * (1 - Math.exp(-APPROACH_CONVERGE * dt)), Math.min(MAX_SPEED, this.speedLimit) * dt);
       this.position.addScaledVector(this.desired, step / dist);
     }
     // Radial absteigen, höhenabhängig gebremst.
     const dir = this.tmp.copy(this.position).normalize();
     const alt = this.position.length() - this.groundRadiusAt(dir);
-    const descent = Math.max(APPROACH_MIN_DESCENT, Math.min(MAX_SPEED, alt * SPEED_PER_ALT));
+    const descent = Math.max(APPROACH_MIN_DESCENT, Math.min(MAX_SPEED, this.speedLimit, alt * SPEED_PER_ALT));
     this.position.addScaledVector(dir, -descent * dt);
     this.velocity.copy(dir).multiplyScalar(-descent);
     this.aimAtTarget(dt, alt);

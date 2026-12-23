@@ -219,3 +219,33 @@ describe('lookAt (Debug-Blick)', () => {
     expect(got.dot(want)).toBeGreaterThan(0.999);
   });
 });
+
+describe('Notbremse im Flug', () => {
+  const R = 1000;
+  const idle = { forward: false, back: false, left: false, right: false, up: false, down: false };
+  const make = () => {
+    const f = new Flight(() => R, R);
+    f.startInOrbit(new THREE.Vector3(0, 1, 0), 100, 0);
+    f.pitch = 0;
+    return f;
+  };
+
+  it('begrenzt Vorwärts- und Sinkflug, aber nicht das Steigen', () => {
+    for (const [key, limited] of [['forward', true], ['down', true], ['up', false]] as const) {
+      const f = make();
+      f.speedLimit = 10;
+      for (let i = 0; i < 120; i++) f.update(1 / 120, { ...idle, [key]: true });
+      const v = f.velocity.length();
+      if (limited) expect(v).toBeLessThanOrEqual(10.01);
+      else expect(v).toBeGreaterThan(30);
+    }
+  });
+
+  it('verlangsamt die Auto-Landung', () => {
+    const f = make();
+    f.speedLimit = 10;
+    f.beginApproach(new THREE.Vector3(0, 1, 0));
+    f.update(1 / 120, idle);
+    expect(f.velocity.length()).toBeCloseTo(10, 5);
+  });
+});
