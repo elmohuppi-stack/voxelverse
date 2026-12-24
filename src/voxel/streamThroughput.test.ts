@@ -36,5 +36,5 @@ describe('Streaming-Durchsatz (simulierte Frames)', () => {
     // Nach 300 Frames muss der Radius praktisch voll sein (Sync = sofortige Antwort).
     expect(s.queued).toBe(0);
     expect(s.loaded).toBeGreaterThan(100);
-  });
+  }, 30_000); // 300 Frames + Mesh-Aufbau brauchen auf shared Runnern und unter Last > 5 s
 });
